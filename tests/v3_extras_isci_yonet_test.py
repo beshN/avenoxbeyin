@@ -196,6 +196,27 @@ class CalistirTest(Base):
         self.assertIn("dosya yolu bekler", err)
         self.assertEqual(self.calls(), [])
 
+    def test_devam_izin_adds_permission_to_the_same_session(self):
+        os.environ["FAKE_MOD"] = "red"
+        self.cli("calistir", "--arac", "agy", "--dizin", str(self.proj), "--etiket", "r", stdin="yaz\n")
+        kimlik = next(d.name for d in (self.home / "isler").iterdir())
+        os.environ["FAKE_MOD"] = ""
+        kod, out, err = self.cli("devam", "--is", kimlik, "--izin", "npm", stdin="devam et\n")
+        self.assertEqual(kod, 0, err)
+        args = self.calls()[-1]["args"]
+        self.assertEqual(args[args.index("--conversation") + 1], "agy-oturum")
+        self.assertIn("command(npm)", json.loads(args[args.index("--settings") + 1])["permissions"]["allow"])
+        self.assertIn("Artık şu komutlar da izinli: npm", args[args.index("-p") + 1])
+        meta = json.loads((self.home / "isler" / kimlik / "meta.json").read_text(encoding="utf-8"))
+        self.assertIn("npm", meta["sinir"]["izin"])
+        kod, _, err = self.cli("devam", "--is", kimlik, "--izin", "npm", stdin="x\n")
+        self.assertEqual(kod, 0, err)
+        self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--etiket", "c", stdin="x\n")
+        cx = next(d.name for d in (self.home / "isler").iterdir() if d.name.endswith("-c"))
+        kod, _, err = self.cli("devam", "--is", cx, "--izin", "npm", stdin="x\n")
+        self.assertEqual(kod, 2)
+        self.assertIn("yalnız claude ve agy", err)
+
     def test_agy_izin_becomes_session_settings(self):
         self.cli("ayar", "--agy-izin", "python3")
         self.cli("calistir", "--arac", "agy", "--dizin", str(self.proj), "--izin", "command(npm)", stdin="x\n")
@@ -368,6 +389,27 @@ class WorktreeTest(Base):
         kod, out, err = self.cli("temizle", "--is", kimlik, "--dal-sil")
         self.assertEqual(kod, 0, err)
         self.assertFalse(Path(meta["dizin"]).exists())
+
+    def test_al_leaves_build_junk_out_and_preview_applies_nothing(self):
+        self.git_proj()
+        self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--worktree", stdin="x\n")
+        kimlik = next(d.name for d in (self.home / "isler").iterdir())
+        wt = Path(json.loads((self.home / "isler" / kimlik / "meta.json").read_text(encoding="utf-8"))["dizin"])
+        (wt / "__pycache__").mkdir()
+        (wt / "__pycache__" / "k.cpython-313.pyc").write_bytes(b"\x00pyc")
+        (wt / "web" / "node_modules" / "x").mkdir(parents=True)
+        (wt / "web" / "node_modules" / "x" / "i.js").write_text("1\n", encoding="utf-8")
+        kod, out, err = self.cli("al", "--is", kimlik, "--onizle")
+        self.assertEqual(kod, 0, err)
+        self.assertIn("isci.txt", out)
+        self.assertNotIn(".pyc", out.split("Yamaya alınmayan")[0])
+        self.assertFalse((self.proj / "isci.txt").exists(), "preview must not apply")
+        kod, out, err = self.cli("al", "--is", kimlik)
+        self.assertEqual(kod, 0, err)
+        self.assertIn("Yamaya alınmayan artık dosya: 2", out)
+        self.assertTrue((self.proj / "isci.txt").exists())
+        self.assertFalse((self.proj / "__pycache__").exists())
+        self.assertFalse((self.proj / "web").exists())
 
     def test_al_keeps_crlf_and_non_utf8_bytes(self):
         self.git_proj()

@@ -68,6 +68,9 @@ AGY_VARSAYILAN_IZIN = ("git status", "git diff", "git log", "ls", "pwd")
 VERI_BAS = "<<<ISCI-CIKTI {k}>>>"
 VERI_SON = "<<<ISCI-CIKTI-SON {k}>>>"
 ZAMAN_PAYI = 60  # işçinin kendi zaman aşımından sonra süreci öldürmeden önce beklenen süre (sn)
+# `al` bunları yamaya katmaz: test/derleme çalıştıran işçinin bıraktığı artıklar.
+ARTIK_KALIPLARI = ("**/__pycache__/**", "**/*.pyc", "**/.pytest_cache/**", "**/.mypy_cache/**",
+                   "**/.ruff_cache/**", "**/node_modules/**", "**/.DS_Store", "**/Thumbs.db")
 FARK_SINIRI = 80_000  # incele: işçiye gönderilen fark metninin üst sınırı (karakter)
 
 
@@ -561,10 +564,22 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
     return meta, son
 
 
-def is_devam(kimlik, mesaj, zaman_asimi=1800):
+def is_devam(kimlik, mesaj, zaman_asimi=1800, izin=None):
+    """izin: bu turdan itibaren eklenecek komut izinleri (claude/agy). Reddedilen bir komut yüzünden
+    yarım kalan iş baştan başlatılmadan aynı oturumda sürer."""
     d, meta = _is_meta(kimlik)
     if not meta.get("oturum_id"):
         raise Hata("bu işin oturum kimliği kaydedilmemiş; yeni `calistir` başlat.")
+    if izin:
+        if meta["arac"] not in ("claude", "agy"):
+            raise Hata(f"--izin yalnız claude ve agy için; {meta['arac']} komutları kendi sandbox'ında çalıştırır.")
+        if meta["kip"] == "read-only":
+            raise Hata("salt-okur işe komut izni eklenemez; yazma kipinde yeni iş başlat.")
+        sinir = dict(meta.get("sinir") or {})
+        sinir["izin"] = list(dict.fromkeys([*(sinir.get("izin") or []), *izin]))
+        meta["sinir"] = sinir
+        mesaj = (f"[İşçi Yönet] Artık şu komutlar da izinli: {', '.join(izin)}. Yarım kalan işe kaldığın "
+                 f"yerden devam et.\n\n{mesaj}")
     onek = _bul(meta["arac"])
     tur = meta["tur"] + 1
     (d / f"tur-{tur}-brief.md").write_text(mesaj, encoding="utf-8")
@@ -749,7 +764,7 @@ def cmd_calistir(a):
 
 
 def cmd_devam(a):
-    meta, son = is_devam(a.is_, _metin_al(a.mesaj, "mesaj"), a.zaman_asimi)
+    meta, son = is_devam(a.is_, _metin_al(a.mesaj, "mesaj"), a.zaman_asimi, a.izin)
     print(ozet(meta, son))
     return 0 if meta["son_cikis_kodu"] == 0 else 1
 
@@ -816,8 +831,14 @@ def cmd_al(a):
     ana = meta.get("ana_kok") or meta["ana_dizin"]
     if not Path(wt).is_dir():
         raise Hata(f"worktree yok (temizlenmiş olabilir): {wt}")
-    if _git(wt, "add", "-A") is None:
+    # Derleme/önbellek artığı (işçi test çalıştırınca oluşur) yamaya girmez; --hepsi ile dahil edilir.
+    disla = [] if a.hepsi else [f":(exclude,glob){k}" for k in ARTIK_KALIPLARI]
+    if _git(wt, "add", "-A", "--", ".", *disla) is None:
         raise Hata("worktree'deki değişiklikler hazırlanamadı.")
+    if not a.hepsi:
+        artik = [y for y in (_git(wt, "ls-files", "-z", "--others", "--exclude-standard") or "").split("\0") if y]
+        if artik:
+            print(f"Yamaya alınmayan artık dosya: {len(artik)} (ör. {', '.join(artik[:3])}); dahil etmek için --hepsi")
     yama = d / "yama.diff"
     # Yama hiç çözülmeden dosyaya yazılır: CRLF satır sonları ve UTF-8 olmayan içerik bozulmaz.
     r = _git(wt, "diff", "--cached", "--binary", f"--output={yama}", meta.get("git_head_once") or "HEAD", ham=True)
@@ -825,6 +846,11 @@ def cmd_al(a):
         raise Hata("yama alınamadı: " + ((r.stderr or "").strip() if r else "git yok"))
     if not yama.is_file() or yama.stat().st_size == 0:
         print("Uygulanacak değişiklik yok.")
+        return 0
+    ozet_ = _git(wt, "diff", "--cached", "--stat", meta.get("git_head_once") or "HEAD") or ""
+    if a.onizle:
+        print(ozet_)
+        print(f"Önizleme: hiçbir şey uygulanmadı. Yama: {yama}")
         return 0
     r = _git(ana, "apply", "--whitespace=nowarn", str(yama), ham=True)
     uc_yollu = False
@@ -939,6 +965,8 @@ def parser():
     ortak(s, devam=True)
     s.add_argument("--is", dest="is_", required=True)
     s.add_argument("--mesaj", help="mesaj dosyası; verilmezse stdin")
+    s.add_argument("--izin", action="append", metavar="KURAL",
+                   help="claude/agy: bu turdan itibaren izinli komut ekle (reddedilen komuttan sonra)")
     s.set_defaults(f=cmd_devam)
 
     s = alt.add_parser("danis", help="aynı soruyu birden çok işçiye sor (salt okuma)")
@@ -964,6 +992,8 @@ def parser():
 
     s = alt.add_parser("al", help="worktree'deki değişiklikleri ana klasöre uygula")
     s.add_argument("--is", dest="is_", required=True)
+    s.add_argument("--onizle", action="store_true", help="yalnız değişen dosyaları göster, uygulama")
+    s.add_argument("--hepsi", action="store_true", help="__pycache__, node_modules gibi artıkları da al")
     s.set_defaults(f=cmd_al)
 
     s = alt.add_parser("temizle", help="işin worktree'sini kaldır")
