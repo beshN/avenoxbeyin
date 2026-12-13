@@ -54,7 +54,7 @@ class Base(unittest.TestCase):
                                            "CODEX_HOME": str(self.codex_home)})
         self.env.start()
         for ad in ("ISCI_YONET_DERINLIK", "ISCI_YONET_ZINCIR", "ISCI_YONET_MAX_DERINLIK", "ISCI_YONET_ARAC",
-                   "ISCI_YONET_UST_IS"):
+                   "ISCI_YONET_UST_IS", "ISCI_YONET_ISCI"):
             os.environ.pop(ad, None)
         self.patches = [patch.object(iy, "KOK", self.home), patch.object(iy, "ISLER", self.home / "isler"),
                         patch.object(iy, "WORKTREE", self.home / "worktree"),
@@ -347,8 +347,9 @@ class GuardTest(Base):
         self.assertEqual(self.calls(), [])
 
     def test_same_worker_twice_in_chain_is_a_loop(self):
+        # Ayar yöneticide yapılır: işçinin içinden `ayar` yazımı reddedilir.
+        self.assertEqual(self.cli("ayar", "--max-derinlik", "3")[0], 0)
         os.environ.update({"ISCI_YONET_DERINLIK": "1", "ISCI_YONET_ZINCIR": "codex"})
-        self.cli("ayar", "--max-derinlik", "3")
         kod, _, err = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), stdin="x\n")
         self.assertEqual(kod, 2)
         self.assertIn("döngü", err)

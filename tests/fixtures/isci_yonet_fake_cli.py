@@ -6,6 +6,8 @@ Environment:
   FAKE_MOD  "" (success) | "red" (agy denies writes) | "hata" (worker fails) | "uyku" (hangs)
             | "cocuk" (hangs inside a child process, like an npm launcher starting the real binary)
             | "yavas" (works for 2 s, then succeeds)
+            | "torun" (starts a background grandchild that keeps stdout open for 8 s, then succeeds at once;
+              FAKE_TORUN_PID: file to write the grandchild's pid to)
             | "kota" (usage limit / rate limit, the way each real CLI reports it; codex also writes a rollout with
               the 5 h window at 100 %, claude a `rejected` rate_limit_event with resetsAt)
             | "kota_yazdi" (writes isci.txt first, then hits the usage limit: work was done)
@@ -63,7 +65,8 @@ with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
                         "derinlik": os.environ.get("ISCI_YONET_DERINLIK"),
                         "zincir": os.environ.get("ISCI_YONET_ZINCIR"),
                         "claudecode": os.environ.get("CLAUDECODE"),
-                        "beyin_skip": os.environ.get("BEYIN_V3_SKIP")}, ensure_ascii=False) + "\n")
+                        "beyin_skip": os.environ.get("BEYIN_V3_SKIP"),
+                        "isci_isareti": os.environ.get("ISCI_YONET_ISCI")}, ensure_ascii=False) + "\n")
 
 
 
@@ -89,6 +92,13 @@ if mod == "uyku":
     time.sleep(30)
 if mod == "yavas":
     time.sleep(2)
+if mod == "torun":
+    # `npm run dev &` gibi: torun stdout'u devralır ve işçi bittikten sonra da açık tutar.
+    import subprocess
+    torun = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+    if os.environ.get("FAKE_TORUN_PID"):
+        with open(os.environ["FAKE_TORUN_PID"], "w", encoding="utf-8") as f:
+            f.write(str(torun.pid))
 if mod == "cocuk":
     import subprocess
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]).wait()
