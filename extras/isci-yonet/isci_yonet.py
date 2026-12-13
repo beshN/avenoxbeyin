@@ -419,6 +419,9 @@ def _kos(arac, cmd, girdi, cwd, d, tur, son, zaman_asimi, kimlik):
     # Claude Code oturumunun içinden başlatılan `claude -p` bu değişkenleri devralınca takılabiliyor.
     for ad in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
         ortam.pop(ad, None)
+    # İşçi Beyin'e yazmaz: kasada ya da Kapı'lı klasörde çalışan işçinin Beyin kancaları oturum kartı,
+    # makbuz yazabilirdi; o kayıtlar yöneticinin doğrulamadığı iddialar olurdu. Kayıt yöneticinin işidir.
+    ortam["BEYIN_V3_SKIP"] = "1"
     zaman_doldu = threading.Event()
     try:
         with open(log, "w", encoding="utf-8") as f:

@@ -24,7 +24,8 @@ with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps({"arac": arac, "args": args, "cwd": os.getcwd(), "istem": istem,
                         "derinlik": os.environ.get("ISCI_YONET_DERINLIK"),
                         "zincir": os.environ.get("ISCI_YONET_ZINCIR"),
-                        "claudecode": os.environ.get("CLAUDECODE")}, ensure_ascii=False) + "\n")
+                        "claudecode": os.environ.get("CLAUDECODE"),
+                        "beyin_skip": os.environ.get("BEYIN_V3_SKIP")}, ensure_ascii=False) + "\n")
 
 if mod == "uyku":
     time.sleep(30)

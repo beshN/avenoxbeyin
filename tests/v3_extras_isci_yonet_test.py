@@ -294,6 +294,8 @@ class GuardTest(Base):
         self.assertEqual(cagri["derinlik"], "1")
         self.assertEqual(cagri["zincir"], "claude")
         self.assertIsNone(cagri["claudecode"])
+        # İşçinin Beyin kancaları kapalı: doğrulanmamış makbuz/oturum kartı yazamaz.
+        self.assertEqual(cagri["beyin_skip"], "1")
 
     def test_worker_cannot_delegate_again_by_default(self):
         os.environ["ISCI_YONET_DERINLIK"] = "1"
