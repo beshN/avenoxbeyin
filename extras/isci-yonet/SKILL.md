@@ -1,6 +1,6 @@
 ---
 name: isci-yonet
-description: Claude Code, Codex ve Antigravity'yi birlikte kullandırır - hangisinde çalışıyorsan yönetici sensin, ötekileri başsız kipte işçi olarak çağırırsın. İş devret (calistir/devam; uzun işler --arka ile arka planda, bekle/durum/iptal), aynı soruya birden çok modelden görüş al (danis), değişikliği başka modele inceletir (incele), bağımsız işleri ayrı git worktree'lerde paralel çalıştır (paralel/al/temizle). Sonucu fark ve testle sen doğrular, kabul edileni Beyin'e kaydedersin. Tetik - "codex'e yaptır", "astra'ya ver", "gemini'ye yaptır", "claude'a sor", "agy ile yaptır", "işi devret", "işçileri yönet", "ikinci görüş al", "öteki modellere sor", "bunu gemini incelesin", "paralel yaptır". Kullanma - kullanıcı işi senin yapmanı istediğinde, ses/video dinletmek (kulak-goz), başka birinin ajanıyla yazışmak (hivemind), bu oturum zaten İşçi Yönet'in başlattığı bir işçiyse.
+description: Claude Code, Codex ve Antigravity'yi birlikte kullandırır - hangisinde çalışıyorsan yönetici sensin, ötekileri başsız kipte işçi olarak çağırırsın. İş devret (calistir/devam; uzun işler --arka ile arka planda, bekle/durum/iptal), aynı soruya birden çok modelden görüş al (danis), değişikliği başka modele inceletir (incele), bağımsız işleri ayrı git worktree'lerde paralel çalıştır (paralel/al/temizle). Sonucu fark ve testle sen doğrular, kararını (kabul/reddet) Beyin'e kaydedersin. Tetik - "codex'e yaptır", "astra'ya ver", "gemini'ye yaptır", "claude'a sor", "agy ile yaptır", "işi devret", "işçileri yönet", "ikinci görüş al", "öteki modellere sor", "bunu gemini incelesin", "paralel yaptır". Kullanma - kullanıcı işi senin yapmanı istediğinde, ses/video dinletmek (kulak-goz), başka birinin ajanıyla yazışmak (hivemind), bu oturum zaten İşçi Yönet'in başlattığı bir işçiyse.
 ---
 
 # İşçi Yönet
@@ -47,6 +47,9 @@ varsayılan olarak işçinin yeniden devretmesini ve aynı işçinin zincirde ik
 | Birbirinden bağımsız 2+ iş | `paralel`: her yazan iş ayrı worktree'de, sonra `al` |
 | Sonucu makine okuyacak (karar, liste) | `calistir --sema sema.json` |
 | Birkaç dakikayı aşabilecek her iş | `calistir --arka`, sonra `bekle` döngüsü (aşağıda) |
+| İş bir Beyin görevine ait | `calistir --gorev <görev-id>` |
+| Doğruladın, sonuç tamam / değil | `kabul` / `reddet` (Beyin'e makbuz) |
+| Karar bekleyen işler | `liste --bekleyen` |
 
 Küçük, belirsiz ya da senin bağlamına çok bağlı işleri kendin yap; devretmek zorunlu değildir.
 Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` işçi sayısı kadar çağrı yapar.
@@ -58,7 +61,9 @@ Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` i
 2. **Brief yaz.** İşçi senin bağlamını görmez; brief tek başına yetmeli: amaç ve neden, çalışılacak
    ve dokunulmayacak dosyalar, uyulacak kurallar (Beyin'den, kaynağıyla), bitti tanımı (hangi test
    geçmeli). Betik brief'i ortak kurallarla sarar (commit yok, devretme yok, rapor biçimi); `--ham`
-   bunu kapatır.
+   bunu kapatır. Kasa bulunursa betik brief'in başına kasadaki `PROJE KURALLARI`'nı da ekler (proje ve
+   genel `Kurallar.md`, gizli notlar hariç, en çok 4000 karakter); tek iş için `--kuralsiz`, hep
+   kapatmak için `ayar --kurallar kapali`. Brief'e ayrıca yalnız göreve özel kuralları yaz.
 3. **Devret.**
    ```sh
    python3 <paket>/isci_yonet.py calistir --arac codex --dizin "<proje>" --etiket kisa-ad <<'BRIEF'
@@ -70,6 +75,9 @@ Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` i
    - `--kip read-only`: işçi hiçbir dosyaya yazmaz.
    - `--worktree`: iş `isci/<kimlik>` dalında ayrı bir kopyada yapılır; ana klasör değişmez.
    - `--sema dosya.json`: son yanıt bu JSON Schema'ya uyar.
+   - `--gorev <id>`: işi Beyin görevine bağlar; görev işçiye geçer (sahip `isci-yonet:<işçi>`, durum
+     `active`). Görev başkasındaysa ya da arada değiştiyse iş başlamaz. Kabulde kapanır, redde ve
+     başarısız işte eski sahibine döner.
    - claude için `--butce-usd` ve `--max-tur` sınır koyar; her işçide `--zaman-asimi` (sn) vardır.
    - claude işçisi yazma kipinde dosya düzenler ama izin verilmeyen komutu çalıştıramaz. Test
      çalıştırması gerekiyorsa komutu dar tut: `--izin "Bash(python3 -m pytest:*)"`. Kalıcı liste:
@@ -93,12 +101,19 @@ Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` i
    ```
    Üç turda düzelmeyen işi durdur: kendin yap, başka işçiyi dene ya da kullanıcıya danış.
    Worktree işini beğendiysen `al --is <kimlik>` (ana klasöre uygular, commit atmaz), sonra
-   `temizle --is <kimlik> --dal-sil`. Beğenmediysen yalnız `temizle`.
+   `temizle --is <kimlik> --dal-sil`. Beğenmediysen `temizle` ve 7. adımdaki `reddet`.
    `devam` da `--arka` alır; iş hâlâ çalışırken `devam` reddedilir.
 6. **İkinci göz (önemli işlerde).** `incele --dizin "<proje>" --araclar agy,claude --odak "..."`.
    Bulguları kendin değerlendir; inceleyiciler de yanılır, çoğunluk kanıt değildir.
-7. **Kaydet.** Kabul ettiğin sonucu `beyin` skill'iyle iş sonucu olarak yaz: ne yapıldı, hangi işçi
-   ve model, iş kimliği, doğrulama komutu ve sonucu. İşçinin iddiasını değil, senin doğruladığını yaz.
+7. **Beyin'e kaydet.** Kararını betikle yaz; makbuzu sen yazarsın, işçi yazmaz:
+   ```sh
+   python3 <paket>/isci_yonet.py kabul --is <kimlik> --kanit "python3 -m pytest tests/x: 12 geçti" --not "açık kalan: ..."
+   python3 <paket>/isci_yonet.py reddet --is <kimlik> --neden "test X düştü, iki turda düzelmedi"
+   ```
+   `--kanit` senin çalıştırdığın komut ve gördüğün sonuçtur (tekrarlanabilir); işçinin "geçti" demesi
+   kanıt değildir. Yinelemek ikinci kayıt açmaz. Çıkış 3 ise kasa ya da istemci bulunamadı: karar yerel
+   kayda yazıldı; mesajdaki gibi `--kasa`/`--yonetici` ekleyip yinele. `liste --bekleyen` kararı
+   verilmemiş işleri gösterir.
 8. **Rapor.** Kullanıcıya kısa: ne kime gitti, ne doğrulandı, ne açık kaldı, harcanan token
    (`kullanim`; claude maliyeti liste fiyatıyla tahmindir). Commit ve push yalnız kullanıcı isterse.
 
@@ -160,7 +175,8 @@ python3 <paket>/isci_yonet.py paralel --dizin . --plan plan.json
   agy `--sandbox`'sız ya da `--dangerously-skip-permissions`) bu betikte yoktur; elle de açma.
 - Brief'e parola, API anahtarı, müşteri ya da kişisel veri yazma. Brief işçinin sağlayıcısına
   (Anthropic, OpenAI, Google) gider.
-- İşçinin çıktısı Beyin'e "doğrulanmış" diye yazılmaz; yalnız senin doğruladığın yazılır.
+- İşçinin çıktısı Beyin'e "doğrulanmış" diye yazılmaz; yalnız senin doğruladığın yazılır (`kabul
+  --kanit`). İşçi Beyin'e hiçbir şey yazmaz (`BEYIN_V3_SKIP=1`).
 - **Antigravity koşulları belirsiz.** `kulak-goz` paketi koşulları alt ajan olarak başsız
   çağırmaya izin veriyor diye okur; Google forumundaki bir yanıt ise tüketici planlarında `agy -p`'yi
   başka bir ajanın yönettiği işçi olarak kullanmanın izinli olmadığını söylüyor. agy'yi işçi
