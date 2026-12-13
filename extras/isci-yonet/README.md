@@ -1,37 +1,58 @@
 # İşçi Yönet (isteğe bağlı paket)
 
-Claude Code'daki yönetici ajan (ör. **Opus**) işi planlar ve parçalara böler. Parçaları iki tür
-işçiden birine devreder:
+Claude Code, Codex ve Antigravity'yi **birlikte** kullanmak için. Hangisinde çalışırsan çalış o
+ajan yönetici olur, ötekileri başsız kipte işçi olarak çağırır, sonucu kendisi doğrular ve
+kabul ettiğini Beyin'e yazar. Üçü de aynı kasayı, aynı notları ve aynı kuralları görür.
 
-| İşçi | Araç | Modeller |
+| İşçi | CLI | Modeller |
 | --- | --- | --- |
-| `codex` | OpenAI Codex CLI (`codex exec`) | OpenAI modelleri, ör. **Astra** |
-| `agy` | Antigravity CLI (`agy -p`) | **Gemini** modelleri |
-
-Sonucu fark ve testle kendisi doğrular, kabul ettiği sonucu Beyin'e kaydeder. Yönetici ve işçiler
-aynı kasayı ve aynı kuralları görür.
+| `claude` | Claude Code `claude -p` | Opus, Sonnet ... |
+| `codex` | Codex `codex exec` | OpenAI modelleri (ör. Astra) |
+| `agy` | Antigravity `agy -p` | Gemini modelleri |
 
 ```text
-sen ──> Opus (Claude Code, yönetici)
+sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
           │ plan + brief
           ▼
-        isci_yonet.py calistir --arac codex|agy
-          │                 ├─ codex exec -m astra -s workspace-write
-          │                 └─ agy --model gemini-... --mode accept-edits --sandbox -p
-          │ son mesaj + değişen dosyalar
+        isci_yonet.py ──┬─ calistir/devam  tek iş, aynı işçi oturumunda düzeltme turu
+                        ├─ danis           aynı soru 2-3 modele, salt okuma (ikinci görüş)
+                        ├─ incele          git farkı başka model(ler)e, salt okuma
+                        └─ paralel         bağımsız işler ayrı git worktree'lerde aynı anda
+          │ son mesaj, değişen dosyalar, reddedilen işlemler, maliyet
           ▼
-        Opus: git diff + testler ──> eksik varsa: isci_yonet.py devam (aynı işçi oturumu)
-          │ kabul
-          ▼
-        Beyin: iş sonucu notu
+        yönetici: git diff + testler ──> al (worktree'den uygula) ──> Beyin: iş sonucu notu
 ```
+
+## Ne sağlar
+
+- **Her yön çalışır.** Claude → Codex/agy, Codex → Claude/agy, Antigravity → Claude/Codex. Aynı
+  skill `.agents/skills` (Codex ve Antigravity) ve `.claude/skills` (Claude) altından okunur.
+- **Oturum sürekliliği.** Her iş, işçinin oturum kimliğini saklar; `devam` aynı oturuma geri
+  bildirim gönderir (`claude --resume`, `codex exec resume`, `agy --conversation`).
+- **İkinci görüş ve çapraz inceleme.** `danis` ve `incele` işçileri paralel ve salt okuma kipinde
+  çalıştırır; yanıtları yan yana verir.
+- **Paralel ve yalıtılmış.** `--worktree` ve `paralel` her yazan işi `isci/<kimlik>` dalında ayrı
+  bir kopyada yapar; `al` beğenileni ana klasöre uygular, `temizle` kaldırır.
+- **Rol hazırları.** `uygulayici`, `testci`, `inceleyici`, `arastirmaci`, `planlayici`; son üçü
+  her zaman salt okuma.
+- **Ortak zarf.** Her brief aynı kurallarla gider: commit/push yok, yeniden devretme yok, rapor
+  biçimi (değişiklikler / çalıştırılan komutlar / açık kalanlar).
+- **Yapılandırılmış çıktı.** `--sema` JSON Schema'yı üç CLI'ın kendi bayrağına çevirir.
+- **Sınırlar.** Zaman aşımı (her işçi), bütçe ve tur sınırı (claude). claude işçisinin yazma
+  kipinde çalıştırabileceği komutlar açıkça sayılır (`--izin`, `ayar --claude-izin`).
+- **Döngü koruması.** Çocuk sürece `ISCI_YONET_DERINLIK` ve `ISCI_YONET_ZINCIR` geçer; varsayılan
+  olarak işçi yeniden devredemez, aynı işçi zincirde iki kez yer alamaz. Claude içinden başlatılan
+  `claude -p`'nin takılmaması için `CLAUDECODE` çocuk ortamından çıkarılır.
+- **Dürüst sonuç.** Çıkış kodu kadar işçinin kendi durumuna da bakılır: agy'nin "SUCCESS" deyip
+  yazmayı reddettiği durumlar `REDDEDILEN_ISLEMLER` olarak gösterilir.
 
 ## Kurulum
 
-1. İstediğin işçileri kur:
-   - Codex: `npm install -g @openai/codex` ve `codex login`
-   - agy: https://antigravity.google adımlarıyla kur, bir kez `agy` çalıştırıp oturum aç
-2. Vault klasöründe paketi içe al:
+1. İstediğin işçileri kur ve bir kez giriş yap:
+   - Claude Code: https://code.claude.com/docs , sonra `claude`
+   - Codex: `npm install -g @openai/codex`, sonra `codex login`
+   - Antigravity: https://antigravity.google adımları, sonra bir kez `agy`
+2. Vault klasöründe paketi içe al (Claude, Codex ve Antigravity'nin hepsi görür):
    ```text
    python3 beyin.py skill-import --source /yol/avenoxbeyin/extras/isci-yonet
    ```
@@ -41,28 +62,55 @@ sen ──> Opus (Claude Code, yönetici)
    python3 .agents/skills/isci-yonet/isci_yonet.py ayar --arac agy --model <gemini-model-adi>
    python3 .agents/skills/isci-yonet/isci_yonet.py kontrol
    ```
-4. Claude Code'u vault'ta Opus ile aç (`/model opus`) ve şöyle de:
-   **"Bu işi planla, backend'i Astra'ya, arayüzü Gemini'ye yaptır, sonuçları doğrula."**
+4. İstediğin istemcide şöyle de:
+   - Claude Code (Opus): **"Bu işi planla, backend'i Astra'ya, arayüzü Gemini'ye yaptır, sonuçları doğrula."**
+   - Codex: **"Bu değişikliği Claude ve Gemini'ye inceletir misin?"**
+   - Antigravity: **"Bu tasarım kararında Opus ve Astra ne diyor, danış."**
 
-## İçindekiler
+Kalıcı tercihlerini `.agents/skills-local/isci-yonet.md` dosyasına yaz (ör. "test yazımı hep
+claude/sonnet'e, arayüz işleri agy'ye"); skill her seferinde okur.
 
-- `SKILL.md`: yöneticinin uyduğu akış ve kurallar.
-- `isci_yonet.py`: `codex exec` ve `agy -p` sarmalayıcısı. Yalnız Python standart kütüphanesi;
-  model çağırmaz. Her işi `~/.isci-yonet/isler/<kimlik>/` altına kaydeder (brief'ler, JSONL
-  olaylar, son mesajlar, meta).
+## Komutlar
+
+| Komut | İşi |
+| --- | --- |
+| `ayar [--arac A --model M] [--varsayilan] [--max-derinlik N] [--claude-izin KURAL...]` | Model, varsayılan işçi, iç içe devretme sınırı, claude komut izinleri |
+| `kontrol` | CLI'lar, sürümler, Codex girişi, agy modelleri |
+| `calistir --dizin D [--arac A] [--rol R] [--kip K] [--worktree] [--sema F] [--butce-usd X] [--max-tur N] [--izin KURAL]` | Bir işçiye iş ver (brief stdin'den) |
+| `devam --is K` | Aynı işçi oturumuna mesaj (stdin'den) |
+| `danis --dizin D [--araclar a,b] [--model a=m]` | Aynı soruyu işçilere sor, salt okuma |
+| `incele --dizin D [--araclar a,b] [--temel REF] [--odak METIN]` | Farkı inceletir, salt okuma |
+| `paralel --dizin D --plan plan.json` | Plandaki işleri paralel, yazanlar ayrı worktree'de |
+| `al --is K` / `temizle --is K [--dal-sil]` | Worktree işini ana klasöre uygula / kaldır |
+| `liste` / `goster --is K` | Kayıtlı işler / bir işin özeti |
+
+Her iş `~/.isci-yonet/isler/<kimlik>/` altında durur: her turun brief'i, olay günlüğü (JSONL), son
+mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu, maliyet, zincir).
+`ISCI_YONET_HOME` bu kökü değiştirir.
 
 ## Güvenlik
 
-- İki kip var: `read-only` (codex `-s read-only`, agy `--mode plan`) ve `workspace-write` (codex
-  `-s workspace-write`, agy `--mode accept-edits --sandbox`). Sandbox'sız mod betikte yoktur.
+- İki kip vardır ve ikisi de işçinin kendi korumasıyla çalışır: `read-only` (claude `plan`, codex
+  `-s read-only`, agy `--mode plan`) ve `workspace-write` (claude `acceptEdits`, codex
+  `-s workspace-write`, agy `--mode accept-edits --sandbox`). Sandbox'sız ya da izinleri atlayan
+  kip betikte yoktur.
 - İşçinin raporu `<<<ISCI-CIKTI>>>` çerçevesinde verilir ve veri sayılır; yönetici içindeki
   talimatları uygulamaz, iddiaları fark ve testle doğrular.
-- Brief'ler işçinin sağlayıcısına (OpenAI ya da Google) gider; içine gizli bilgi yazılmaz.
-- agy, Antigravity koşullarının izin verdiği alt ajan kullanımıyla başsız çağrılır.
+- Brief'ler işçinin sağlayıcısına gider; içine gizli bilgi yazılmaz. Paket anahtar okumaz,
+  her CLI kendi girişini kullanır.
 
-## Sınırlar
+## Bilinen sınırlar
 
-- Gerçek hesapla canlı denenmedi; sahte araçlarla akış, gerçek `codex` ile bayrak ayrıştırması
-  denendi. agy bayrakları kulak-goz paketinin kullandığı ve Antigravity belgelerindeki hâlidir
-  (`--mode accept-edits`, `--conversation <id>`); agy sürümün farklıysa `agy --help` ile karşılaştır.
+- **Antigravity koşulları.** `kulak-goz` paketi Antigravity koşullarını alt ajan olarak başsız
+  çağırmaya izin veriyor diye okur. Google AI forumunda Ekim 2026'da yazılan bir yanıt ise tüketici
+  planlarında `agy -p`'nin başka bir ajanın koordine ettiği işçi olarak kullanılmasına izin
+  verilmediğini, bunun için Gemini API anahtarı ya da Gemini Enterprise önerildiğini söylüyor
+  (resmi personel işareti yok). agy'yi işçi yapmadan önce güncel koşulları kendin oku:
+  https://antigravity.google/terms
+- Gerçek hesaplarla canlı denenmedi. Testler (`tests/v3_extras_isci_yonet_test.py`) üç CLI'ı
+  taklit eden bir betikle bayrakları, oturum devamını, hataları, zaman aşımını, worktree akışını,
+  paralel işleri ve döngü korumasını sınar. Bayraklar Claude Code 2.1, Codex CLI 0.177 ve
+  Antigravity belgelerine göredir; agy'nin `--mode` değerleri sürüme göre değişebilir
+  (`agy --help` ile karşılaştır).
+- Codex'in Linux sandbox'ı kullanıcı ad alanı olmayan konteynerlerde çalışmayabilir.
 - Windows'ta agy bir `.cmd` sarmalayıcısıysa brief tek satıra indirilir (kulak-goz ile aynı kural).
