@@ -4,6 +4,7 @@ Usage: python isci_yonet_fake_cli.py <claude|codex|agy> [real CLI args...]
 Environment:
   FAKE_LOG  JSONL file: one record per call (argv, cwd, stdin, selected env)
   FAKE_MOD  "" (success) | "red" (agy denies writes) | "hata" (worker fails) | "uyku" (hangs)
+            | "cocuk" (hangs inside a child process, like an npm launcher starting the real binary)
 Successful write-mode runs append a line to isci.txt in the working directory.
 """
 import json
@@ -23,6 +24,9 @@ with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
 
 if mod == "uyku":
     time.sleep(30)
+if mod == "cocuk":
+    import subprocess
+    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]).wait()
 
 salt_okur = any(a in args for a in ("plan", "read-only"))
 if not salt_okur and mod not in ("red", "hata"):

@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -204,6 +205,26 @@ class CalistirTest(Base):
         self.assertNotEqual(kod, 0)
         self.assertIn("zaman aşımı", out)
 
+    def test_timeout_stops_the_whole_process_tree(self):
+        os.environ["FAKE_MOD"] = "cocuk"
+        basla = time.monotonic()
+        with patch.object(iy, "ZAMAN_PAYI", 0):
+            kod, out, _ = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--zaman-asimi", "1",
+                                   stdin="x\n")
+        self.assertLess(time.monotonic() - basla, 15, "a child of the launcher kept the worker alive")
+        self.assertNotEqual(kod, 0)
+        self.assertIn("zaman aşımı", out)
+
+    def test_unknown_mode_is_refused_even_from_a_plan(self):
+        with self.assertRaises(iy.Hata):
+            iy.is_baslat("codex", self.proj, "x", kip="danger-full-access")
+        plan = self.root / "plan.json"
+        plan.write_text(json.dumps([{"arac": "codex", "brief": "x", "kip": "danger-full-access"}]), encoding="utf-8")
+        kod, out, _ = self.cli("paralel", "--dizin", str(self.proj), "--plan", str(plan))
+        self.assertEqual(kod, 1)
+        self.assertIn("bilinmeyen kip", out)
+        self.assertEqual(self.calls(), [])
+
     def test_missing_brief_and_bad_label_are_clear_errors(self):
         kod, _, err = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), stdin="   ")
         self.assertEqual(kod, 2)
@@ -279,6 +300,14 @@ class CokluTest(Base):
             self.assertIn("kod inceleyici", cagri["istem"])
 
     @unittest.skipUnless(HAS_GIT, "git yok")
+    def test_incele_reads_new_files_with_non_ascii_names(self):
+        self.git_proj()
+        (self.proj / "şema.txt").write_text("ICERIK\n", encoding="utf-8")
+        kod, _, err = self.cli("incele", "--dizin", str(self.proj), "--araclar", "codex")
+        self.assertEqual(kod, 0, err)
+        self.assertIn("ICERIK", self.calls()[-1]["istem"])
+
+    @unittest.skipUnless(HAS_GIT, "git yok")
     def test_incele_without_changes_is_an_error(self):
         self.git_proj()
         kod, _, err = self.cli("incele", "--dizin", str(self.proj), "--araclar", "codex")
@@ -308,6 +337,50 @@ class WorktreeTest(Base):
         self.assertEqual(kod, 0, err)
         self.assertFalse(Path(meta["dizin"]).exists())
 
+    def test_al_keeps_crlf_and_non_utf8_bytes(self):
+        self.git_proj()
+        (self.proj / "crlf.txt").write_bytes(b"bir\r\niki\r\n")
+        git(self.proj, "add", ".")
+        git(self.proj, "commit", "-qm", "crlf")
+        self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--worktree", stdin="x\n")
+        kimlik = next(d.name for d in (self.home / "isler").iterdir())
+        wt = Path(json.loads((self.home / "isler" / kimlik / "meta.json").read_text(encoding="utf-8"))["dizin"])
+        (wt / "crlf.txt").write_bytes(b"bir\r\nUC\r\n")
+        (wt / "cp1254.txt").write_bytes("şğı\n".encode("cp1254"))
+        kod, _, err = self.cli("al", "--is", kimlik)
+        self.assertEqual(kod, 0, err)
+        self.assertEqual((self.proj / "crlf.txt").read_bytes(), b"bir\r\nUC\r\n")
+        self.assertEqual((self.proj / "cp1254.txt").read_bytes(), "şğı\n".encode("cp1254"))
+
+    def test_subfolder_job_runs_in_matching_worktree_folder_and_al_brings_every_change(self):
+        self.git_proj()
+        alt = self.proj / "alt"
+        alt.mkdir()
+        (alt / "b.txt").write_text("b\n", encoding="utf-8")
+        git(self.proj, "add", ".")
+        git(self.proj, "commit", "-qm", "alt")
+        kod, _, err = self.cli("calistir", "--arac", "codex", "--dizin", str(alt), "--worktree", stdin="x\n")
+        self.assertEqual(kod, 0, err)
+        meta = json.loads(next((self.home / "isler").iterdir()).joinpath("meta.json").read_text(encoding="utf-8"))
+        self.assertEqual(Path(self.calls()[-1]["cwd"]).name, "alt")
+        (Path(meta["worktree_kok"]) / "a.txt").write_text("a\nUST\n", encoding="utf-8")
+        kod, _, err = self.cli("al", "--is", meta["kimlik"])
+        self.assertEqual(kod, 0, err)
+        self.assertEqual((alt / "isci.txt").read_text(encoding="utf-8"), "codex\n")
+        self.assertEqual((self.proj / "a.txt").read_text(encoding="utf-8"), "a\nUST\n")
+
+    def test_temizle_reports_the_branch_honestly_when_the_folder_is_already_gone(self):
+        self.git_proj()
+        self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--worktree", stdin="x\n")
+        meta = json.loads(next((self.home / "isler").iterdir()).joinpath("meta.json").read_text(encoding="utf-8"))
+        shutil.rmtree(meta["worktree_kok"])
+        kod, out, err = self.cli("temizle", "--is", meta["kimlik"], "--dal-sil")
+        self.assertEqual(kod, 0, err)
+        self.assertIn("dal silindi", out)
+        dallar = subprocess.run(["git", "-C", str(self.proj), "branch", "--list", meta["dal"]],
+                                capture_output=True, text=True).stdout
+        self.assertEqual(dallar.strip(), "")
+
     def test_paralel_runs_writers_in_separate_worktrees(self):
         self.git_proj()
         plan = self.root / "plan.json"
@@ -334,6 +407,14 @@ class UnitTest(unittest.TestCase):
                                'satır 1\nsatır "2" & 100%', Path("x"), 60)
         self.assertIsNone(girdi)
         self.assertEqual(cmd[-1], "satır 1 satır '2' and 100 percent")
+
+    def test_long_agy_prompt_is_cut_to_the_command_line_limit_with_a_note(self):
+        uzun = "ş" * 200_000
+        cmd, _ = iy._komut("agy", ["/usr/bin/agy"], "", "read-only", Path("."), None, uzun, Path("x"), 60)
+        self.assertLessEqual(len(cmd[-1]), iy._istem_siniri(["/usr/bin/agy"]))
+        self.assertIn("komut satırı sınırı", cmd[-1])
+        cmd, _ = iy._komut("agy", ["C:/npm/agy.cmd"], "", "read-only", Path("."), None, uzun, Path("x"), 60)
+        self.assertLessEqual(len(cmd[-1]), 6_000)
 
     def test_session_id_is_found_in_nested_events(self):
         self.assertEqual(iy._oturum_id({"result": {"conversation_id": "c1"}}), "c1")

@@ -27,6 +27,7 @@ import argparse
 import datetime as _dt
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -259,7 +260,8 @@ def _komut(arac, onek, model, kip, dizin, oturum, metin, son, zaman_asimi, sema=
         if oturum:
             cmd += ["--resume", oturum]
         if sema:
-            cmd += ["--json-schema", Path(sema).read_text(encoding="utf-8")]
+            cmd += ["--json-schema", json.dumps(json.loads(Path(sema).read_text(encoding="utf-8")),
+                                                separators=(",", ":"), ensure_ascii=False)]
         if sinir.get("butce_usd"):
             cmd += ["--max-budget-usd", str(sinir["butce_usd"])]
         if sinir.get("max_tur"):
@@ -294,7 +296,22 @@ def _komut(arac, onek, model, kip, dizin, oturum, metin, son, zaman_asimi, sema=
         cmd += ["--json-schema", str(sema)]
     if Path(onek[-1]).suffix.lower() in (".cmd", ".bat"):
         metin = _cmd_guvenli(metin)
-    return [*cmd, "-p", metin], None
+    return [*cmd, "-p", _sigdir(metin, _istem_siniri(onek))], None
+
+
+def _istem_siniri(onek):
+    """agy istemi komut satırı argümanıdır: Linux'ta tek argüman 128 KiB, Windows'ta bütün komut
+    satırı 32767, .cmd üzerinden 8191 karakterle sınırlı."""
+    if Path(onek[-1]).suffix.lower() in (".cmd", ".bat"):
+        return 6_000
+    return 28_000 if os.name == "nt" else 25_000  # Linux: bayt sınırı; UTF-8 karakter 4 bayta kadar
+
+
+def _sigdir(metin, sinir):
+    if len(metin) <= sinir:
+        return metin
+    not_ = f"\n... (istem {len(metin)} karakterdi; komut satırı sınırı nedeniyle ilk {sinir} karakter gönderildi)"
+    return metin[:sinir - len(not_)] + not_
 
 
 def _olay_isle(arac, olay, durum):
@@ -330,6 +347,31 @@ def _olay_isle(arac, olay, durum):
             durum["oturum"] = sonuc["conversation_id"]
 
 
+def _ayri_grup():
+    """Alt süreci kendi grubunda başlat: zaman aşımında bütün ağacı durdurabilmek için (npm
+    başlatıcısı asıl ikiliyi çocuk olarak açar; yalnız başlatıcıyı öldürmek yetmez)."""
+    return ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+            else {"start_new_session": True})
+
+
+def surec_oldur(p):
+    """Yalnız bu betiğin başlattığı süreci ve onun çocuklarını durdur."""
+    if p.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            # Tam yol: çıplak `taskkill` System32'den önce bulunduğun klasörde aranır.
+            taskkill = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "taskkill.exe")
+            subprocess.run([taskkill, "/F", "/T", "/PID", str(p.pid)], capture_output=True, check=False)
+        else:
+            os.killpg(p.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        try:
+            p.kill()
+        except OSError:
+            pass
+
+
 def _kos(arac, cmd, girdi, cwd, d, tur, son, zaman_asimi, kimlik):
     log = d / f"tur-{tur}.jsonl"
     durum = {"oturum": None}
@@ -346,21 +388,24 @@ def _kos(arac, cmd, girdi, cwd, d, tur, son, zaman_asimi, kimlik):
             p = subprocess.Popen(cmd, cwd=str(cwd), env=ortam,
                                  stdin=subprocess.PIPE if girdi is not None else subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                 encoding="utf-8", errors="replace")
+                                 encoding="utf-8", errors="replace", **_ayri_grup())
             bekci = None
             if zaman_asimi:
                 def _oldur():
                     zaman_doldu.set()
-                    p.kill()
+                    surec_oldur(p)
                 bekci = threading.Timer(zaman_asimi + ZAMAN_PAYI, _oldur)
                 bekci.daemon = True
                 bekci.start()
             if girdi is not None:
-                try:
-                    p.stdin.write(girdi)
-                    p.stdin.close()
-                except OSError:
-                    pass
+                # Ayrı iplikte yaz: işçi stdin'i okumadan çok çıktı üretirse boru tıkanmasın.
+                def _yaz():
+                    try:
+                        p.stdin.write(girdi)
+                        p.stdin.close()
+                    except (OSError, ValueError):
+                        pass
+                threading.Thread(target=_yaz, daemon=True).start()
             for satir in p.stdout:
                 f.write(satir)
                 try:
@@ -403,17 +448,24 @@ def _yeni_kimlik(etiket):
 
 
 def _worktree_ac(ana, kimlik):
+    """Deponun tamamı için worktree açar. (işçinin klasörü, worktree kökü, ana depo kökü, dal) döndürür;
+    --dizin deponun alt klasörüyse işçi worktree'deki aynı alt klasörde çalışır."""
     if not _git_mi(ana):
         raise Hata("--worktree bir git deposu ister.")
     if not _git(ana, "rev-parse", "HEAD"):
         raise Hata("--worktree için depoda en az bir commit olmalı.")
+    kok = Path(_git(ana, "rev-parse", "--show-toplevel") or ana).resolve()
     hedef = WORKTREE / kimlik
     hedef.parent.mkdir(parents=True, exist_ok=True)
     dal = f"isci/{kimlik}"
-    r = _git(ana, "worktree", "add", "-b", dal, str(hedef), "HEAD", ham=True)
+    r = _git(kok, "worktree", "add", "-b", dal, str(hedef), "HEAD", ham=True)
     if r is None or r.returncode != 0:
         raise Hata("git worktree açılamadı: " + ((r.stderr or r.stdout).strip() if r else "git yok"))
-    return hedef, dal
+    try:
+        alt = ana.relative_to(kok)
+    except ValueError:
+        alt = Path()
+    return hedef / alt, hedef, kok, dal
 
 
 def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uygulayici", etiket=None,
@@ -431,6 +483,8 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
         raise Hata(f"dizin yok: {ana}")
     if rol not in ROLLER:
         raise Hata(f"bilinmeyen rol '{rol}'. Seçenekler: {', '.join(ROLLER)}")
+    if kip not in KIPLER:
+        raise Hata(f"bilinmeyen kip '{kip}'. Seçenekler: {', '.join(KIPLER)} (sandbox'sız kip yoktur).")
     if rol in SALT_OKUR_ROLLER:
         kip = "read-only"
     model = _model(arac, model)
@@ -445,14 +499,16 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
     kimlik = _yeni_kimlik(etiket)
     d = ISLER / kimlik
     d.mkdir(parents=True)
-    calisma, dal = ana, None
+    calisma, dal, wt_kok, ana_kok = ana, None, None, None
     if worktree:
-        calisma, dal = _worktree_ac(ana, kimlik)
+        calisma, wt_kok, ana_kok, dal = _worktree_ac(ana, kimlik)
+        calisma.mkdir(parents=True, exist_ok=True)
     metin = _zarf(kimlik, rol, brief, ham)
     (d / "tur-1-brief.md").write_text(metin, encoding="utf-8")
     son = d / "tur-1-son.md"
     meta = {"kimlik": kimlik, "arac": arac, "model": model, "kip": kip, "rol": rol, "dizin": str(calisma),
             "ana_dizin": str(ana), "worktree": bool(worktree), "dal": dal, "baslangic": _simdi(),
+            "worktree_kok": str(wt_kok) if wt_kok else None, "ana_kok": str(ana_kok) if ana_kok else None,
             "git_head_once": _git(calisma, "rev-parse", "HEAD"), "tur": 1, "derinlik": _derinlik() + 1,
             "ust_is": os.environ.get("ISCI_YONET_UST_IS") or None, "zincir": [*_zincir(), arac],
             "sema": sema, "sinir": sinir or None, "surum": SURUM}
@@ -567,8 +623,8 @@ def _fark_metni(dizin, temel):
     if r is None or r.returncode != 0:
         raise Hata("fark alınamadı: " + ((r.stderr or "").strip() if r else "git yok"))
     parcalar = [r.stdout]
-    yeni = _git(dizin, "ls-files", "--others", "--exclude-standard") or ""
-    for yol in [y for y in yeni.splitlines() if y]:
+    yeni = _git(dizin, "ls-files", "-z", "--others", "--exclude-standard") or ""
+    for yol in [y for y in yeni.split("\0") if y]:
         try:
             icerik = (Path(dizin) / yol).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -698,28 +754,33 @@ def cmd_al(a):
     d, meta = _is_meta(a.is_)
     if not meta.get("worktree"):
         raise Hata("bu iş worktree'de çalışmadı; değişiklikler zaten ana klasörde.")
-    wt, ana = meta["dizin"], meta["ana_dizin"]
+    wt = meta.get("worktree_kok") or meta["dizin"]
+    ana = meta.get("ana_kok") or meta["ana_dizin"]
     if not Path(wt).is_dir():
         raise Hata(f"worktree yok (temizlenmiş olabilir): {wt}")
     if _git(wt, "add", "-A") is None:
         raise Hata("worktree'deki değişiklikler hazırlanamadı.")
-    yama = _git(wt, "diff", "--cached", "--binary", meta.get("git_head_once") or "HEAD", ham=True)
-    if yama is None or yama.returncode != 0:
-        raise Hata("yama alınamadı.")
-    if not yama.stdout.strip():
+    yama = d / "yama.diff"
+    # Yama hiç çözülmeden dosyaya yazılır: CRLF satır sonları ve UTF-8 olmayan içerik bozulmaz.
+    r = _git(wt, "diff", "--cached", "--binary", f"--output={yama}", meta.get("git_head_once") or "HEAD", ham=True)
+    if r is None or r.returncode != 0:
+        raise Hata("yama alınamadı: " + ((r.stderr or "").strip() if r else "git yok"))
+    if not yama.is_file() or yama.stat().st_size == 0:
         print("Uygulanacak değişiklik yok.")
         return 0
-    (d / "yama.diff").write_text(yama.stdout, encoding="utf-8")
-    r = _git(ana, "apply", "--whitespace=nowarn", str(d / "yama.diff"), ham=True)
+    r = _git(ana, "apply", "--whitespace=nowarn", str(yama), ham=True)
+    uc_yollu = False
     if r is not None and r.returncode != 0:
         # Ana klasör işten sonra değiştiyse üç yollu birleştirmeyi dene (bu, dosyaları index'e de ekler).
-        r = _git(ana, "apply", "--3way", "--whitespace=nowarn", str(d / "yama.diff"), ham=True)
+        r = _git(ana, "apply", "--3way", "--whitespace=nowarn", str(yama), ham=True)
+        uc_yollu = True
     if r is None or r.returncode != 0:
-        raise Hata("yama ana klasöre uygulanamadı (çakışma olabilir). Yama: " + str(d / "yama.diff") + "\n"
+        raise Hata("yama ana klasöre uygulanamadı (çakışma olabilir). Yama: " + str(yama) + "\n"
                    + ((r.stderr or r.stdout).strip() if r else ""))
     meta["alindi"] = _simdi()
     _meta_yaz(d, meta)
-    print(f"Değişiklikler {ana} klasörüne uygulandı (commit atılmadı).")
+    print(f"Değişiklikler {ana} klasörüne uygulandı (commit atılmadı"
+          + ("; ana klasör değiştiği için üç yollu birleştirildi ve dosyalar index'e eklendi" if uc_yollu else "") + ").")
     print(_git(ana, "status", "--short") or "")
     print(f"Worktree'yi kaldırmak için: temizle --is {meta['kimlik']}")
     return 0
@@ -730,16 +791,26 @@ def cmd_temizle(a):
     if not meta.get("worktree"):
         print("Bu işin worktree'si yok.")
         return 0
-    if Path(meta["dizin"]).exists():
-        r = _git(meta["ana_dizin"], "worktree", "remove", "--force", meta["dizin"], ham=True)
+    wt = meta.get("worktree_kok") or meta["dizin"]
+    ana = meta.get("ana_kok") or meta["ana_dizin"]
+    if Path(wt).exists():
+        r = _git(ana, "worktree", "remove", "--force", wt, ham=True)
         if r is None or r.returncode != 0:
             raise Hata("worktree kaldırılamadı: " + ((r.stderr or "").strip() if r else ""))
-    if a.dal_sil and meta.get("dal"):
-        _git(meta["ana_dizin"], "branch", "-D", meta["dal"])
+    else:
+        _git(ana, "worktree", "prune")
+    mesaj = f"Worktree kaldırıldı: {wt}"
+    if meta.get("dal"):
+        if a.dal_sil:
+            r = _git(ana, "branch", "-D", meta["dal"], ham=True)
+            if r is None or r.returncode != 0:
+                raise Hata(f"dal silinemedi: {meta['dal']}: " + ((r.stderr or "").strip() if r else ""))
+            mesaj += f"; dal silindi: {meta['dal']}"
+        else:
+            mesaj += f"; dal duruyor: {meta['dal']}"
     meta["temizlendi"] = _simdi()
     _meta_yaz(d, meta)
-    print(f"Worktree kaldırıldı: {meta['dizin']}" + (f"; dal silindi: {meta['dal']}" if a.dal_sil else
-                                                       f"; dal duruyor: {meta.get('dal')}"))
+    print(mesaj)
     return 0
 
 
@@ -851,7 +922,7 @@ def parser():
 
 
 def main(argv=None):
-    for akis in (sys.stdout, sys.stderr):
+    for akis in (sys.stdin, sys.stdout, sys.stderr):
         try:
             akis.reconfigure(encoding="utf-8")  # Windows konsolunda Türkçe karakterler
         except (AttributeError, ValueError):

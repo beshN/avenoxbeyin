@@ -113,4 +113,10 @@ mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu
   Antigravity belgelerine göredir; agy'nin `--mode` değerleri sürüme göre değişebilir
   (`agy --help` ile karşılaştır).
 - Codex'in Linux sandbox'ı kullanıcı ad alanı olmayan konteynerlerde çalışmayabilir.
-- Windows'ta agy bir `.cmd` sarmalayıcısıysa brief tek satıra indirilir (kulak-goz ile aynı kural).
+- agy brief'i komut satırı argümanı olarak alır. Komut satırı sınırını aşan brief (ör. büyük bir
+  `incele` farkı) kısaltılır ve sonuna bunu söyleyen bir not eklenir: Linux/macOS'ta yaklaşık 25 bin,
+  Windows'ta 28 bin, `.cmd` sarmalayıcısında 6 bin karakter. Windows'ta `.cmd` sarmalayıcısında
+  brief ayrıca tek satıra indirilir (kulak-goz ile aynı kural). Büyük farkları claude ya da codex'e
+  inceletmek daha güvenlidir; onlar brief'i stdin'den alır.
+- Zaman aşımında işçinin bütün süreç ağacı durdurulur (POSIX'te süreç grubu, Windows'ta
+  `taskkill /T`).
