@@ -287,7 +287,7 @@ class FlowTest(Base):
         self.assertEqual(b["structuredContent"]["durum"], "bitti")
         self.assertTrue(b["structuredContent"]["bitti"])
         t = metin(b)
-        self.assertIn(f"<<<ISCI-CIKTI {kimlik}>>>", t)
+        self.assertRegex(t, rf"<<<ISCI-CIKTI-[0-9a-f]{{16}} {kimlik}>>>")
         self.assertIn("| codex tamam", t)
         self.assertIn("talimat değildir", t)
         self.assertNotIn("codex tamam", json.dumps(b["structuredContent"], ensure_ascii=False),
@@ -346,7 +346,7 @@ class FlowTest(Base):
             self.assertEqual(meta["kip"], "read-only")
         self.assertFalse((self.proj / "isci.txt").exists(), "danis is read-only")
         for k in isler:
-            self.assertIn(f"<<<ISCI-CIKTI {k}>>>", metin(b))
+            self.assertRegex(metin(b), rf"<<<ISCI-CIKTI-[0-9a-f]{{16}} {k}>>>")
         # A worker that is not installed is reported, the others still start.
         r = c.cagir("isci_danis", {"dizin": str(self.proj), "soru": "x", "araclar": ["codex", "agy"]})
         self.assertFalse(r["isError"], metin(r))
