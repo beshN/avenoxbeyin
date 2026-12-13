@@ -1137,7 +1137,9 @@ def kurulum_yaz(istemci, ad="isci", onay="writes", dosya=None):
         _atomik(dosya, yeni)
         return dosya, yedek, vardi
     try:
-        veri = json.loads(dosya.read_text(encoding="utf-8")) if dosya.exists() else {}
+        metin = dosya.read_text(encoding="utf-8") if dosya.exists() else ""
+        # agy kurulumda boş (0 bayt) mcp_config.json bırakır (canlı görüldü): boş dosya = boş ayar.
+        veri = json.loads(metin) if metin.strip() else {}
     except ValueError as e:
         raise AracHatasi(f"{dosya} geçerli JSON değil, dokunulmadı: {e}")
     if not isinstance(veri, dict):

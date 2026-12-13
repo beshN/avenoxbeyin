@@ -635,6 +635,14 @@ class KurTest(Base):
                 self.assertEqual(veri["mcpServers"]["isci"]["timeout"], 5)
                 self.assertTrue(list(self.root.glob(f"{istemci}.json.yedek-*")))
 
+    def test_empty_config_file_left_by_a_fresh_agy_install_is_filled(self):
+        # Yeni kurulan agy boş (0 bayt) mcp_config.json bırakır; bu "bozuk JSON" sayılmamalı.
+        dosya = self.root / "mcp_config.json"
+        dosya.write_text("", encoding="utf-8")
+        r = self.kur("--istemci", "agy", "--yaz", "--dosya", str(dosya), "--json")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(json.loads(dosya.read_text(encoding="utf-8"))["mcpServers"]["isci"]["args"], [str(CLI), "mcp"])
+
 
 if __name__ == "__main__":
     unittest.main()
