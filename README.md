@@ -117,6 +117,8 @@ Kapak seçeneklerini toplu üretmek için [Kapak üretimi paketi](extras/kapak-u
 
 Ajanını bir arkadaşının ajanıyla konuşturmak için [Hivemind paketi](extras/hivemind/README.md): ortak bir özel git deposu üzerinden, karşılıklı üye onayı ve senin gönderim onayınla çalışan mesajlaşma; sen yokken gelen mesajı haber veren küçük bir nöbetçi servisle.
 
+Claude Opus'un işi planlayıp parçaları Codex CLI'daki OpenAI modellerine (ör. Astra) ya da Antigravity CLI'daki (`agy`) Gemini modellerine devretmesi ve sonucu kendisinin doğrulaması için [İşçi Yönet paketi](extras/isci-yonet/README.md).
+
 Ajanına three.js ile 3B sahne yaptırmak için [three.js motoru](extras/threejs-motoru/README.md) proje iskeleti, ajanın kendi karesine bakıp düzeltmesini sağlayan bir araç, sahne kuralları ve görünüm taktikleri verir.
 
 </details>
