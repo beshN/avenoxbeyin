@@ -26,6 +26,8 @@ Komutlar (ayrıntı: `isci_yonet.py <komut> -h`):
   liste     Kayıtlı işleri listele
   goster    Bir işin özetini ve işçinin son mesajını göster
   kullanim  İşçi/model başına token kullanımı ve bilinen son kota limitleri
+  mcp       MCP sunucusu (stdio): aynı işler isci_* araçlarıyla (isci_mcp.py)
+  mcp-kur   MCP istemci ayar parçasını yazdır (claude|codex|agy); --yaz ile dosyaya yaz
 
 --json (ana komutta ya da alt komutta): çıktı stdout'a tek bir JSON nesnesi olarak yazılır;
 hata {"hata": "..."} olur, çıkış kodları değişmez.
@@ -2338,6 +2340,36 @@ def _beyin_altkomutlar(alt):
         s.set_defaults(f=cmd_kabul if ad == "kabul" else cmd_reddet)
 
 
+# ---- MCP sunucusu (isci_mcp.py): `mcp` sunar, `mcp-kur` istemci ayarını yazdırır/yazar
+
+def _mcp_modulu():
+    eski = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True  # paket klasöründe __pycache__ kalmasın
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("isci_mcp", Path(__file__).resolve().parent / "isci_mcp.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+    finally:
+        sys.dont_write_bytecode = eski
+    return m
+
+
+def _mcp_altkomutlar(alt):
+    s = alt.add_parser("mcp", help="MCP sunucusu (stdio): işleri isci_* araçlarıyla ver")
+    s.set_defaults(f=lambda a: _mcp_modulu().sun())
+    s = alt.add_parser("mcp-kur", help="MCP istemci ayarını yazdır (claude|codex|agy); --yaz ile dosyaya yaz")
+    s.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                   help="çıktıyı tek bir JSON nesnesi olarak ver")
+    s.add_argument("--istemci", required=True, choices=("claude", "codex", "agy"))
+    s.add_argument("--yaz", action="store_true", help="istemcinin ayar dosyasına yaz (birleştirir, önce yedekler)")
+    s.add_argument("--dosya", help="ayar dosyası (varsayılan: istemcinin kullanıcı ayarı)")
+    s.add_argument("--ad", default="isci", help="sunucu adı (varsayılan isci)")
+    s.add_argument("--onay", choices=("writes", "approve"), default="writes",
+                   help="codex: default_tools_approval_mode (varsayılan writes; codex exec için approve)")
+    s.set_defaults(f=lambda a: _mcp_modulu().cmd_kur(a))
+
+
 def parser():
     p = argparse.ArgumentParser(prog="isci_yonet.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -2467,6 +2499,7 @@ def parser():
     s.set_defaults(f=cmd_kosucu)
 
     _beyin_altkomutlar(alt)  # kabul, reddet; ayar/calistir/liste/goster'e Beyin seçenekleri
+    _mcp_altkomutlar(alt)  # mcp, mcp-kur (isci_mcp.py)
     return p
 
 

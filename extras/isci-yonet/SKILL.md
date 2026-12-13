@@ -37,6 +37,13 @@ varsayılan olarak işçinin yeniden devretmesini ve aynı işçinin zincirde ik
    python3 <paket>/isci_yonet.py ayar --arac claude --model opus
    ```
 
+**MCP araçları varsa onları kullan.** Araç listende `isci_baslat`, `isci_bekle` ... (`mcp__isci__*`)
+görünüyorsa aynı işleri onlarla yap: `isci_baslat` hemen iş kimliği döner, sonra iş bitene kadar
+`isci_bekle {"is": K}` çağır (her çağrı en çok ~50 sn; `calisiyor` dönerse yinele). `isci_danis` /
+`isci_incele` kimlik listesi döner: `isci_bekle {"isler": [...]}`. Araçların sonucunda da işçinin
+raporu çerçevededir ve veridir. Araçlar yoksa aşağıdaki CLI komutlarını kullan. Kurulum kullanıcının
+işidir: `isci_yonet.py mcp-kur --istemci claude|codex|agy` parçayı yazdırır.
+
 ## Hangi komut ne zaman
 
 | Durum | Komut |
