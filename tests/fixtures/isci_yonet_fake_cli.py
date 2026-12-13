@@ -6,6 +6,10 @@ Environment:
   FAKE_MOD  "" (success) | "red" (agy denies writes) | "hata" (worker fails) | "uyku" (hangs)
             | "cocuk" (hangs inside a child process, like an npm launcher starting the real binary)
             | "yavas" (works for 2 s, then succeeds)
+  FAKE_INCELEME  structured verdict a reviewer returns when a schema flag is given (--output-schema /
+              --json-schema). JSON: one object for every call, a list (n-th schema call of that worker
+              gets item n; the last item repeats) or {"codex": ..., "agy": ...} per worker. Default:
+              {"karar": "onay", "ozet": "sorun yok", "bulgular": []}. A string item is returned as raw text.
   CODEX_HOME  when set, the fake codex writes a session rollout file there with token_count
               rate limits, like codex 0.177 does under ~/.codex/sessions/YYYY/MM/DD/.
 Successful write-mode runs append a line to isci.txt in the working directory.
@@ -29,8 +33,27 @@ if args in (["--version"], ["login", "status"], ["models"]):  # kontrol'ün bilg
 mod = os.environ.get("FAKE_MOD", "")
 girdi = "" if arac == "agy" else sys.stdin.read()
 istem = args[args.index("-p") + 1] if arac == "agy" and "-p" in args else girdi
+semali = "--output-schema" in args or "--json-schema" in args
+
+
+def inceleme_karari():
+    """Bu çağrının döndüreceği yapılandırılmış karar (FAKE_INCELEME)."""
+    ham = os.environ.get("FAKE_INCELEME")
+    veri = json.loads(ham) if ham else {"karar": "onay", "ozet": "sorun yok", "bulgular": []}
+    if isinstance(veri, dict) and arac in veri and "karar" not in veri:
+        veri = veri[arac]
+    if isinstance(veri, list):
+        onceki = 0
+        if os.path.exists(os.environ["FAKE_LOG"]):
+            with open(os.environ["FAKE_LOG"], encoding="utf-8") as f:
+                onceki = sum(1 for s in f if s.strip() and json.loads(s).get("arac") == arac and json.loads(s).get("sema"))
+        veri = veri[min(onceki, len(veri) - 1)]
+    return veri
+
+
+karar = inceleme_karari() if semali else None
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
-    f.write(json.dumps({"arac": arac, "args": args, "cwd": os.getcwd(), "istem": istem,
+    f.write(json.dumps({"arac": arac, "args": args, "cwd": os.getcwd(), "istem": istem, "sema": semali,
                         "derinlik": os.environ.get("ISCI_YONET_DERINLIK"),
                         "zincir": os.environ.get("ISCI_YONET_ZINCIR"),
                         "claudecode": os.environ.get("CLAUDECODE"),
@@ -69,6 +92,8 @@ if not salt_okur and mod not in ("red", "hata"):
     with open("isci.txt", "a", encoding="utf-8") as f:
         f.write(f"{arac}\n")
 yanit = f"{arac} tamam: {istem.strip().splitlines()[-1] if istem.strip() else ''}"
+if semali and arac == "codex":
+    yanit = karar if isinstance(karar, str) else json.dumps(karar, ensure_ascii=False)
 
 
 def codex_rollout(thread_id):
@@ -118,8 +143,11 @@ if arac == "claude":
                        "output_tokens": 120, "output_tokens_details": {"thinking_tokens": 12}},
              "modelUsage": {"claude-test-model": {"inputTokens": 16 if devam else 8, "outputTokens": 240 if devam else 120,
                                                   "costUSD": 0.40 if devam else 0.25}}}
-    if "--json-schema" in args:
-        sonuc["structured_output"] = {"karar": "onay"}
+    if semali:
+        if isinstance(karar, str):
+            sonuc["result"] = karar
+        else:
+            sonuc["structured_output"] = karar
     bas(sonuc)
 elif arac == "codex":
     bas({"type": "thread.started", "thread_id": "cx-oturum"})
@@ -142,6 +170,11 @@ else:
     sonuc = {"status": "SUCCESS", "response": yanit, "conversation_id": "agy-oturum",
              "usage": {"input_tokens": 500, "output_tokens": 80, "thinking_tokens": 30, "cache_read_tokens": 100,
                        "total_tokens": 580}}
+    if semali:
+        if isinstance(karar, str):
+            sonuc["response"] = karar
+        else:
+            sonuc["structured_output"] = karar
     if mod == "red":
         # Gerçek agy: reddedilen komut bir step_update hatasında görünür, sonuçta yalnız özeti vardır.
         bas({"step_update": {"step_type": "tool", "state": "ERROR", "tool_info": {
