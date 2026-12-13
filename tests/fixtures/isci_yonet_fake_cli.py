@@ -6,6 +6,11 @@ Environment:
   FAKE_MOD  "" (success) | "red" (agy denies writes) | "hata" (worker fails) | "uyku" (hangs)
             | "cocuk" (hangs inside a child process, like an npm launcher starting the real binary)
             | "yavas" (works for 2 s, then succeeds)
+            | "kota" (usage limit / rate limit, the way each real CLI reports it; codex also writes a rollout with
+              the 5 h window at 100 %, claude a `rejected` rate_limit_event with resetsAt)
+            | "kota_yazdi" (writes isci.txt first, then hits the usage limit: work was done)
+            | "giris" (not logged in / invalid key) | "ag" (network error)
+  FAKE_MOD_<ARAC>  per-worker override of FAKE_MOD (ör. FAKE_MOD_CODEX=kota, claude still succeeds)
   FAKE_INCELEME  structured verdict a reviewer returns when a schema flag is given (--output-schema /
               --json-schema). JSON: one object for every call, a list (n-th schema call of that worker
               gets item n; the last item repeats) or {"codex": ..., "agy": ...} per worker. Default:
@@ -30,7 +35,8 @@ if arac == "codex" and args[:2] == ["debug", "models"]:
 if args in (["--version"], ["login", "status"], ["models"]):  # kontrol'ün bilgi sorguları: iş değil
     print(f"{arac} sahte 0.0")
     sys.exit(0)
-mod = os.environ.get("FAKE_MOD", "")
+mod = os.environ.get(f"FAKE_MOD_{arac.upper()}", os.environ.get("FAKE_MOD", ""))
+SIFIRLANMA = int(time.time()) + 7200  # kota modunda bildirilen sıfırlanma zamanı
 girdi = "" if arac == "agy" else sys.stdin.read()
 istem = args[args.index("-p") + 1] if arac == "agy" and "-p" in args else girdi
 semali = "--output-schema" in args or "--json-schema" in args
@@ -88,7 +94,7 @@ if mod == "cocuk":
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]).wait()
 
 salt_okur = any(a in args for a in ("plan", "read-only"))
-if not salt_okur and mod not in ("red", "hata"):
+if not salt_okur and mod not in ("red", "hata", "kota", "giris", "ag"):
     with open("isci.txt", "a", encoding="utf-8") as f:
         f.write(f"{arac}\n")
 yanit = f"{arac} tamam: {istem.strip().splitlines()[-1] if istem.strip() else ''}"
@@ -125,6 +131,54 @@ def codex_rollout(thread_id):
     with open(os.path.join(klasor, "rollout-2026-01-01T00-00-00-baska-oturum.jsonl"), "w", encoding="utf-8") as f:
         f.write(json.dumps({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": limit(99.0)}}) + "\n")
 
+
+if mod in ("kota", "kota_yazdi", "giris", "ag"):
+    kota = mod.startswith("kota")
+    if arac == "claude":
+        bas({"type": "system", "subtype": "init", "session_id": "cl-oturum"})
+        if kota:
+            bas({"type": "rate_limit_event", "session_id": "cl-oturum", "rate_limit_info": {
+                "status": "rejected", "resetsAt": SIFIRLANMA, "rateLimitType": "five_hour", "utilization": 1.0}})
+            bas({"type": "assistant", "session_id": "cl-oturum", "error": "rate_limit",
+                 "message": {"content": [{"type": "text", "text": f"Claude AI usage limit reached|{SIFIRLANMA}"}]}})
+            metin = f"Claude AI usage limit reached|{SIFIRLANMA}"
+        elif mod == "giris":
+            bas({"type": "assistant", "session_id": "cl-oturum", "error": "authentication_failed",
+                 "message": {"content": [{"type": "text", "text": "Invalid API key · Please run /login"}]}})
+            metin = "Invalid API key · Please run /login"
+        else:
+            metin = "API Error: Connection error. (ECONNRESET)"
+        bas({"type": "result", "subtype": "success", "is_error": True, "result": metin, "session_id": "cl-oturum"})
+    elif arac == "codex":
+        if mod == "giris":
+            print("Error: Not logged in. Please run `codex login` first.", file=sys.stderr, flush=True)
+            sys.exit(1)
+        bas({"type": "thread.started", "thread_id": "cx-kota"})
+        if kota:
+            ev = os.environ.get("CODEX_HOME")
+            if ev:
+                simdi = datetime.datetime.now()
+                klasor = os.path.join(ev, "sessions", simdi.strftime("%Y"), simdi.strftime("%m"), simdi.strftime("%d"))
+                os.makedirs(klasor, exist_ok=True)
+                with open(os.path.join(klasor, "rollout-2026-12-13T00-00-00-cx-kota.jsonl"), "w", encoding="utf-8") as f:
+                    f.write(json.dumps({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
+                        "primary": {"used_percent": 100.0, "window_minutes": 300, "resets_at": SIFIRLANMA},
+                        "secondary": {"used_percent": 40.0, "window_minutes": 10080, "resets_at": SIFIRLANMA + 86400},
+                        "plan_type": "plus", "rate_limit_reached_type": "rate_limit_reached"}}}) + "\n")
+            mesaj = "You've hit your usage limit. Upgrade to Pro or try again later."
+        else:
+            mesaj = "stream disconnected before completion: error sending request (ECONNRESET)"
+        bas({"type": "error", "message": mesaj})
+        bas({"type": "turn.failed", "error": {"message": mesaj}})
+    else:
+        bas({"event": "init", "conversation_id": "agy-oturum"})
+        if mod == "giris":
+            print("Error: not signed in. Run `agy` once to sign in again.", file=sys.stderr, flush=True)
+            sys.exit(1)
+        hata = ("RESOURCE_EXHAUSTED: quota exceeded for model (429)" if kota
+                else "network error: getaddrinfo ENOTFOUND generativelanguage.googleapis.com")
+        bas({"event": "result", "result": {"status": "ERROR", "error": hata, "conversation_id": "agy-oturum"}})
+    sys.exit(1)
 
 if arac == "claude":
     bas({"type": "system", "subtype": "init", "session_id": "cl-oturum"})

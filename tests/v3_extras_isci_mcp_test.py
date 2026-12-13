@@ -2,6 +2,7 @@
 
 No network and no real claude/codex/agy: PATH shims start tests/fixtures/isci_yonet_fake_cli.py, and
 ISCI_YONET_HOME points the job store at a temp folder, so background jobs run end to end."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,8 @@ PACK = ROOT / "extras/isci-yonet"
 CLI = PACK / "isci_yonet.py"
 FAKE = ROOT / "tests/fixtures/isci_yonet_fake_cli.py"
 MODERN = "2026-07-28"
-SALT_OKUR = {"isci_bekle", "isci_durum", "isci_sonuc", "isci_liste", "isci_kullanim"}
+SALT_OKUR = {"isci_bekle", "isci_durum", "isci_sonuc", "isci_liste", "isci_kullanim", "isci_incele_sonuc",
+             "isci_dongu"}
 YIKICI = {"isci_al", "isci_temizle", "isci_iptal"}
 
 
@@ -233,7 +235,8 @@ class ToolsListTest(Base):
         self.assertEqual(adlar, [t["name"] for t in c.istek("tools/list")["result"]["tools"]], "deterministic order")
         for beklenen in ("isci_baslat", "isci_bekle", "isci_durum", "isci_sonuc", "isci_devam", "isci_iptal",
                          "isci_danis", "isci_incele", "isci_al", "isci_temizle", "isci_liste", "isci_kullanim",
-                         "isci_kabul", "isci_reddet"):
+                         "isci_kabul", "isci_reddet", "isci_incele_sonuc", "isci_uygula_incele", "isci_dongu",
+                         "isci_dogrula"):
             self.assertIn(beklenen, adlar)
         tur_adlari = {"string", "integer", "number", "boolean", "array", "object"}
         for t in tools:
@@ -369,6 +372,124 @@ class FlowTest(Base):
         self.assertIn("+b-satiri", brief)
         self.assertIn("Özellikle bak: hata", brief)
         c.cagir("isci_bekle", {"is": kimlik, "en_cok": 40})
+
+
+def git_var(env):
+    return any((Path(g) / "git").exists() for g in env["PATH"].split(os.pathsep))
+
+
+def git_kur(proj):
+    for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "ilk"]):
+        if args[0] == "add":
+            (proj / "a.txt").write_text("a\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(proj), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       check=True, capture_output=True)
+
+
+class V2AraclarTest(Base):
+    """2.0 araçları: yapılandırılmış inceleme (CLI ile aynı şema ve brief), uygula-incele döngüsü, doğrulama,
+    bekle'nin kota/giriş yedeğini izlemesi."""
+
+    def test_incele_is_structured_and_mergeable(self):
+        if not git_var(self.env):
+            self.skipTest("git yok")
+        git_kur(self.proj)
+        (self.proj / "a.txt").write_text("a\nb-satiri\n", encoding="utf-8")
+        inceleme = {"karar": "degisiklik_gerekli", "ozet": "eksik", "bulgular": [
+            {"onem": "onemli", "dosya": "a.txt", "satir": 2, "aciklama": "satır yanlış", "oneri": "düzelt",
+             "guven": 0.9},
+            {"onem": "kritik", "dosya": "yok.py", "satir": 1, "aciklama": "farkta yok", "oneri": "-", "guven": 0.9}]}
+        c = self.baslat(FAKE_INCELEME=json.dumps(inceleme))
+        r = c.cagir("isci_incele", {"dizin": str(self.proj), "araclar": ["codex", "claude"]})
+        self.assertFalse(r["isError"], metin(r))
+        grup = r["structuredContent"]["grup"]
+        for k in r["structuredContent"]["isler"]:
+            meta = json.loads((self.home / "isler" / k / "meta.json").read_text(encoding="utf-8"))
+            self.assertTrue(meta["sema"].endswith("inceleme.schema.json"))
+            self.assertEqual(meta["kip"], "read-only")
+        # CLI incele ile aynı brief kurucusu.
+        brief = (self.home / "isler" / r["structuredContent"]["isler"][0] / "tur-1-brief.md").read_text(
+            encoding="utf-8")
+        self.assertIn("+b-satiri", brief)
+        self.assertIn("YANIT BİÇİMİ", brief)
+        son = time.monotonic() + 60
+        while True:
+            s = c.cagir("isci_incele_sonuc", {"grup": grup, "en_cok": 20})
+            if s["structuredContent"].get("bitti") or time.monotonic() > son:
+                break
+        self.assertTrue(s["structuredContent"]["bitti"], metin(s))
+        self.assertEqual(s["structuredContent"]["karar"], "degisiklik_gerekli")
+        self.assertEqual(len(s["structuredContent"]["bulgular"]), 1)
+        self.assertEqual(set(s["structuredContent"]["bulgular"][0]["kaynaklar"]), {"codex", "claude"})
+        self.assertTrue(s["structuredContent"]["dusulen"])
+        self.assertEqual({d["dosya"] for d in s["structuredContent"]["dusulen"]}, {"yok.py"})
+        self.assertTrue(c.cagir("isci_incele_sonuc", {"grup": "yok-boyle"})["isError"])
+        self.stdout_yalniz_jsonrpc(c)
+
+    def test_uygula_incele_dongu_dogrula_and_iptal(self):
+        if not git_var(self.env):
+            self.skipTest("git yok")
+        git_kur(self.proj)
+        c = self.baslat(FAKE_INCELEME=json.dumps({"karar": "onay", "ozet": "iyi", "bulgular": []}))
+        r = c.cagir("isci_uygula_incele", {"dizin": str(self.proj), "brief": "isci.txt yaz", "arac": "codex",
+                                           "inceleyici": ["claude"], "dogrula": f'"{sys.executable}" -c "pass"'})
+        self.assertFalse(r["isError"], metin(r))
+        did = r["structuredContent"]["kimlik"]
+        son = time.monotonic() + 90
+        while True:
+            d = c.cagir("isci_dongu", {"id": did, "bekle": 20})
+            if d["structuredContent"].get("durum") not in ("calisiyor", None) or time.monotonic() > son:
+                break
+        self.assertEqual(d["structuredContent"]["durum"], "gecti", metin(d))
+        self.assertFalse(d["isError"])
+        liste = c.cagir("isci_dongu", {})
+        self.assertIn(did, json.dumps(liste["structuredContent"]))
+        is_ = d["structuredContent"]["yazar_is"]
+        v = c.cagir("isci_dogrula", {"is": is_, "komut": f'"{sys.executable}" -c "print(41+1)"'})
+        self.assertFalse(v["isError"], metin(v))
+        self.assertTrue(v["structuredContent"]["gecti"])
+        v = c.cagir("isci_dogrula", {"is": is_, "komut": f'"{sys.executable}" -c "raise SystemExit(3)"'})
+        self.assertTrue(v["isError"])
+        # isci_iptal {dongu}: çalışan döngü durur.
+        c2 = self.baslat(FAKE_MOD="uyku")
+        r = c2.cagir("isci_uygula_incele", {"dizin": str(self.proj), "brief": "x", "arac": "codex",
+                                            "inceleyici": ["claude"], "dogrula": f'"{sys.executable}" -c "pass"'})
+        did2 = r["structuredContent"]["kimlik"]
+        self.assertTrue(c2.cagir("isci_iptal", {})["isError"])
+        son = time.monotonic() + 20
+
+        def yazar_calisiyor():
+            for m in (self.home / "isler").glob("*/meta.json"):
+                with contextlib.suppress(OSError, ValueError):
+                    if json.loads(m.read_text(encoding="utf-8")).get("dongu") == did2:
+                        return True
+            return False
+        while not yazar_calisiyor():
+            self.assertLess(time.monotonic(), son)
+            time.sleep(0.3)
+        x = c2.cagir("isci_iptal", {"dongu": did2})
+        self.assertFalse(x["isError"], metin(x))
+        son = time.monotonic() + 30
+        while c2.cagir("isci_dongu", {"id": did2})["structuredContent"]["durum"] == "calisiyor":
+            self.assertLess(time.monotonic(), son)
+            time.sleep(0.3)
+        son_hal = c2.cagir("isci_dongu", {"id": did2})["structuredContent"]
+        self.assertIn("iptal", son_hal["neden"])
+
+    def test_bekle_follows_the_quota_fallback(self):
+        if not git_var(self.env):
+            self.skipTest("git yok")
+        git_kur(self.proj)
+        c = self.baslat(FAKE_MOD_CODEX="giris")
+        r = c.cagir("isci_baslat", {"arac": "codex", "dizin": str(self.proj), "brief": "yaz", "yedek": ["claude"]})
+        self.assertFalse(r["isError"], metin(r))
+        kimlik = r["structuredContent"]["kimlik"]
+        b = c.cagir("isci_bekle", {"is": kimlik, "en_cok": 40})
+        self.assertFalse(b["isError"], metin(b))
+        self.assertEqual(b["structuredContent"]["arac"], "claude")
+        self.assertEqual(b["structuredContent"]["yedek_of"], kimlik)
+        self.assertEqual([z["hata_turu"] for z in b["structuredContent"]["yedek_zinciri"]], ["giris", None])
+        self.assertIn("yedek", metin(b))
 
 
 class ErrorTest(Base):

@@ -11,26 +11,33 @@ Yalnız Python standart kütüphanesi ve git. Kendisi model çağırmaz, anahtar
 `~/.isci-yonet/isler/<kimlik>/` altına kaydeder (brief, olay günlüğü, son mesaj, meta, sonuc.json).
 
 Komutlar (ayrıntı: `isci_yonet.py <komut> -h`):
-  ayar      İşçi başına model, varsayılan işçi, derinlik sınırı
+  ayar      Model, varsayılan işçi, derinlik, izinler, doğrulama/kurulum komutu, yönlendirme kuralları
   kontrol   Araçlar kurulu mu, sürümleri, modeller
-  calistir  Bir işçiye iş ver (isteğe bağlı ayrı git worktree'de; --arka ile arka planda)
+  calistir  Bir işçiye iş ver (--worktree, --arka, --dogrula, --arac oto, --yedek, --gorev)
   devam     Aynı işçi oturumuna düzeltme/ek iş gönder (--arka ile arka planda)
   durum     Bir işin anlık durumu: çalışıyor mu, son adım, kalp atışı
-  bekle     İş bitene kadar (en çok --en-cok sn) bekle, bitince özeti ver
+  bekle     İş bitene kadar (en çok --en-cok sn) bekle, bitince özeti ver (yedeğe geçtiyse onu izler)
   iptal     Çalışan işi durdur (işçinin bütün süreç ağacıyla)
-  danis     Aynı soruyu birden çok işçiye salt okuma kipinde paralel sor (ikinci görüş)
-  incele    Farkı başka işçilere inceletir (yapılandırılmış karar; --is K: işin worktree'si)
+  danis     Aynı soruyu birden çok işçiye salt okuma kipinde sor (--tutum, --kor, --ben: anonim görüşler)
+  incele    Farkı başka işçilere inceletir (yapılandırılmış karar; --is K: işin worktree'si; --arka)
+  incele-birlestir  Arka plan incelemesinin (incele --arka) birleşik kararı
   dogrula   Doğrulama komutunu (test) işin klasöründe betiğin kendisi çalıştırır
   uygula-incele  Yaz, doğrula, başka modele inceletir, aynı oturuma düzelttir (sınırlı döngü)
   dongu     uygula-incele döngüsünün durumu (--bekle, --iptal)
   paralel   Bir plan dosyasındaki işleri ayrı worktree'lerde aynı anda çalıştır
-  al        Worktree'deki işin değişikliklerini ana klasöre uygula
-  temizle   İşin worktree'sini kaldır
-  liste     Kayıtlı işleri listele
+  al        Worktree'deki işin değişikliklerini ana klasöre uygula (--kapi)
+  temizle   İşin worktree'sini kaldır (--eski GUN: eski bitmiş işlerinkini)
+  liste     Kayıtlı işleri listele (--bekleyen: karar bekleyenler)
   goster    Bir işin özetini ve işçinin son mesajını göster
-  kullanim  İşçi/model başına token kullanımı ve bilinen son kota limitleri
+  kullanim  İşçi/model başına token kullanımı, son bilinen kota limitleri, beklemedeki işçiler
+  yonlendir --arac oto hangi işçiyi seçerdi, hangi kuralla (kuru çalıştırma)
+  kabul     Doğruladığın sonucu kabul et, Beyin'e makbuz yaz
+  reddet    Sonucu reddet, nedenini Beyin'e yaz
   mcp       MCP sunucusu (stdio): aynı işler isci_* araçlarıyla (isci_mcp.py)
   mcp-kur   MCP istemci ayar parçasını yazdır (claude|codex|agy); --yaz ile dosyaya yaz
+
+Diske yazılan kayıtlarda (brief, olay günlüğü, son mesaj, doğrulama çıktısı) belirgin gizli bilgi biçimleri
+[GIZLENDI] yapılır; işçiye giden metin değişmez.
 
 --json (ana komutta ya da alt komutta): çıktı stdout'a tek bir JSON nesnesi olarak yazılır;
 hata {"hata": "..."} olur, çıkış kodları değişmez.
@@ -49,7 +56,7 @@ import time
 import uuid
 from pathlib import Path
 
-SURUM = "1.1.0"
+SURUM = "2.0.0"
 KOK = Path(os.environ.get("ISCI_YONET_HOME") or (Path.home() / ".isci-yonet"))
 ISLER = KOK / "isler"
 WORKTREE = KOK / "worktree"
@@ -380,8 +387,12 @@ def _olay_isle(arac, olay, durum):
         durum["oturum"] = _oturum_id(olay)
     if arac == "claude" and olay.get("type") == "rate_limit_event" and isinstance(olay.get("rate_limit_info"), dict):
         durum["claude_limit"] = olay["rate_limit_info"]
+    if arac == "claude" and olay.get("type") == "assistant" and olay.get("error"):
+        durum.setdefault("hata_ipuclari", []).append(str(olay["error"])[:300])  # ör. rate_limit, authentication_failed
     if arac == "claude" and olay.get("type") == "result":
         durum["son_metin"] = str(olay.get("result") or "")
+        if olay.get("is_error"):
+            durum["hata_metni"] = str(olay.get("result") or "")[:1000]
         if olay.get("structured_output") is not None:
             durum["son_metin"] = json.dumps(olay["structured_output"], ensure_ascii=False, indent=2)
         if olay.get("is_error") or (olay.get("subtype") not in (None, "success")):
@@ -547,12 +558,15 @@ def _kos(arac, cmd, girdi, cwd, d, tur, son, zaman_asimi, kimlik, basladi=None):
                 threading.Thread(target=_yaz, daemon=True).start()
             try:
                 for satir in p.stdout:
-                    f.write(satir)
+                    f.write(gizle(satir))  # kayıt gizlenir; işçinin akışı ve olay işleme ham kalır
                     f.flush()  # `durum` son adımı günlükten okur
                     try:
                         _olay_isle(arac, json.loads(satir), durum)
                     except ValueError:
-                        pass
+                        if satir.strip():  # JSON olmayan satır (stderr): hata türü bunlardan da çıkarılır
+                            ham = durum.setdefault("ham", [])
+                            ham.append(satir.strip()[:500])
+                            del ham[:-40]
                 kod = p.wait()
             except BaseException:
                 surec_oldur(p)  # Ctrl-C ya da koşucu sonlandırıldı: işçi yetim kalmasın
@@ -572,7 +586,9 @@ def _kos(arac, cmd, girdi, cwd, d, tur, son, zaman_asimi, kimlik, basladi=None):
         durum["hata"] = f"zaman aşımı ({zaman_asimi} sn)"
         kod = kod or 124
     if arac != "codex" and durum.get("son_metin") is not None:
-        son.write_text(durum["son_metin"], encoding="utf-8")
+        son.write_text(gizle(durum["son_metin"]), encoding="utf-8")
+    elif arac == "codex":
+        _gizle_dosya(son)  # codex son mesajı -o ile kendisi yazar
     if kod == 0 and durum.get("hata"):
         kod = 1
     return kod, durum
@@ -694,7 +710,9 @@ def _sonuc_veri(d, meta, degisen=False):
             "son_mesaj_yolu": str(d / f"tur-{tur}-son.md"), "oturum_id": meta.get("oturum_id"),
             "kullanim": meta.get("kullanim"), "tur_kullanim": meta.get("tur_kullanim"),
             "maliyet_usd": meta.get("maliyet_usd"), "baslangic": meta.get("baslangic"), "bitis": meta.get("bitis"),
-            "dogrulama": meta.get("dogrulama")}
+            "dogrulama": meta.get("dogrulama"), "hata_turu": meta.get("hata_turu"), "bekleme": meta.get("bekleme"),
+            "yedek_is": meta.get("yedek_is"), "yedek_of": meta.get("yedek_of"), "yedek_atlandi": meta.get("yedek_atlandi"),
+            "secim": (meta.get("secim") or {}).get("metin"), "kurulum": meta.get("kurulum")}
 
 
 def _kullanim_satiri(meta, sure_sn):
@@ -791,11 +809,22 @@ def _tur_kapat(d, meta, durum, sure_sn):
     _atomik_yaz(d / "sonuc.json", json.dumps(_sonuc_veri(d, meta, degisen), ensure_ascii=False, indent=2))
 
 
-def _tur_calistir(d, meta, tur, cmd, girdi, zaman_asimi):
+def _tur_calistir(d, meta, tur, cmd, girdi, zaman_asimi, istek=None):
     """Bir turu ön planda ya da koşucuda çalıştırır. Hangi yoldan çıkılırsa çıkılsın (hata, zaman
-    aşımı, iptal, beklenmedik istisna) durum son hâline getirilir ve sonuc.json yazılır."""
+    aşımı, iptal, beklenmedik istisna) durum son hâline getirilir ve sonuc.json yazılır.
+    istek: işin ham brief'i (yalnız --yedek için: kota/giriş hatasında aynı iş yedek işçide başlar)."""
     son = d / f"tur-{tur}-son.md"
     basla = time.monotonic()
+    if tur == 1 and meta.get("kurulum_komut") and not meta.get("kurulum"):
+        try:
+            kurulum_kos(d, meta)
+        except Hata as e:  # kurulum başarısız: işçi çağrılmaz, iş açık bir hatayla kapanır
+            meta.update({"durum": "hata", "son_cikis_kodu": 1, "hata": gizle(str(e)), "bitis": _simdi(),
+                         "tur_kullanim": None, "hata_turu": "diger"})
+            _tur_kapat(d, meta, {}, time.monotonic() - basla)
+            with contextlib.suppress(Exception):
+                _beyin_is_sonrasi(d, meta)
+            return meta
 
     def basladi(pid):
         meta["isci_pid"] = pid
@@ -827,11 +856,20 @@ def _tur_calistir(d, meta, tur, cmd, girdi, zaman_asimi):
         meta["modeller"] = durum["modeller"]
     yeni = ("iptal" if durum.get("iptal") else "zaman_asimi" if durum.get("zaman_asimi")
             else "bitti" if kod == 0 else "hata")
-    meta.update({"durum": yeni, "son_cikis_kodu": kod, "bitis": _simdi(), "hata": durum.get("hata"),
-                 "reddedilen": durum.get("reddedilen"), "tur_kullanim": tur_kullanim or None,
+    meta.update({"durum": yeni, "son_cikis_kodu": kod, "bitis": _simdi(), "hata": gizle(durum.get("hata")),
+                 "reddedilen": _gizle_json(durum.get("reddedilen")), "tur_kullanim": tur_kullanim or None,
                  "kullanim": toplam or None})
     if not meta.get("oturum_id"):
         meta["oturum_id"] = durum.get("oturum")
+    meta["hata_turu"] = hata_turu(meta, durum)
+    if meta["hata_turu"] in YEDEK_TURLERI:
+        try:
+            bitis, kaynak = _sifirlanma(meta["arac"], meta, durum)
+        except Exception:
+            bitis, kaynak = time.time() + BEKLEME_VARSAYILAN, "bilinmiyor"
+        meta["bekleme"] = {"bitis": round(bitis, 1), "kaynak": kaynak}
+        _en_iyi_caba(bekleme_kaydet, meta["arac"], bitis, meta["hata_turu"], kaynak, meta["kimlik"])
+    yedek_uygun = tur == 1 and bool(meta.get("yedekler")) and meta["hata_turu"] in YEDEK_TURLERI
     # Doğrulama kapısı turun parçasıdır: sonuc.json ondan sonra yazılır, `bekle` kapıyı da bekler.
     kesildi = None
     if meta.get("dogrula_komut") and yeni == "bitti":
@@ -842,10 +880,25 @@ def _tur_calistir(d, meta, tur, cmd, girdi, zaman_asimi):
                                  "tur": meta.get("tur"), "zaman": _simdi(), "hata": str(e) or type(e).__name__}
             if isinstance(e, (KeyboardInterrupt, SystemExit)):
                 kesildi = e
+    if yedek_uygun and meta.get("arka"):
+        # Arka planda: yedek, sonuc.json yazılmadan başlar; `bekle` arada işi bitmiş sanıp yedek_is'siz dönmez.
+        with contextlib.suppress(Exception):
+            _beyin_is_sonrasi(d, meta)  # görev bırakılsın ki yedek iş yeniden sahiplenebilsin
+        try:
+            yedege_gec(d, meta, istek)
+        except Exception as e:
+            meta["yedek_atlandi"] = f"yedek başlatılamadı: {e}"
     _tur_kapat(d, meta, durum, time.monotonic() - basla)
     # Ön planda da arka planda (koşucu) da aynı yer: başarısız işin sahiplendiği Beyin görevi bırakılır.
     with contextlib.suppress(Exception):
         _beyin_is_sonrasi(d, meta)
+    if yedek_uygun and not meta.get("arka"):
+        try:
+            yedege_gec(d, meta, istek)
+        except Exception as e:
+            meta["yedek_atlandi"] = f"yedek başlatılamadı: {e}"
+        _meta_yaz(d, meta)
+        _atomik_yaz(d / "sonuc.json", json.dumps(_sonuc_veri(d, meta), ensure_ascii=False, indent=2))
     if kesildi is not None:
         raise kesildi
     return meta
@@ -867,11 +920,12 @@ def _ayrik_baslat(argv, log, ortam, cwd):
         return subprocess.Popen(argv, creationflags=temel, **kw)
 
 
-def _arka_baslat(d, meta, tur, cmd, girdi, zaman_asimi):
+def _arka_baslat(d, meta, tur, cmd, girdi, zaman_asimi, istek=None):
     """Turu bu betiğin gizli `_kosucu` komutuyla arka planda başlatır ve hemen döner. Komut satırı
-    ebeveynde kurulur ve dosyaya yazılır; koşucu yalnız onu çalıştırır."""
+    ebeveynde kurulur ve dosyaya yazılır; koşucu yalnız onu çalıştırır (dosya tur bitince silinir)."""
     _atomik_yaz(d / f"tur-{tur}-komut.json",
-                json.dumps({"cmd": cmd, "girdi": girdi, "zaman_asimi": zaman_asimi}, ensure_ascii=False))
+                json.dumps({"cmd": cmd, "girdi": girdi, "zaman_asimi": zaman_asimi,
+                            "istek": istek if meta.get("yedekler") else None}, ensure_ascii=False))
     argv = [sys.executable, str(Path(__file__).resolve()), "_kosucu", "--is", meta["kimlik"], "--tur", str(tur)]
     try:
         with open(d / "kosucu.log", "a", encoding="utf-8") as log:
@@ -914,16 +968,31 @@ def _worktree_ac(ana, kimlik):
 
 def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uygulayici", etiket=None,
               worktree=False, zaman_asimi=1800, ham=False, sema=None, sinir=None, arka=False, beyin=None,
-              dogrula=None, dogrula_zaman_asimi=None, ek_meta=None):
+              dogrula=None, dogrula_zaman_asimi=None, ek_meta=None, yedek=None):
     """Bir işi başlatır ve bitene kadar bekler (arka=True: arka planda başlatıp hemen döner).
     beyin: {"gorev": id, "kuralsiz": bool, "kasa": yol} (Beyin bağlantısı seçenekleri).
     dogrula: işçi bittikten sonra betiğin çalıştıracağı doğrulama komutu ("" = kapalı; None = yazan
     işte `ayar --dogrula` ile bu depo için kaydedilen komut). ek_meta: meta'ya eklenecek alanlar.
+    arac="oto": yönlendirme kuralları seçer. yedek: kota/giriş hatasında sırayla denenecek işçiler.
     (meta, son_mesaj_dosyasi) döndürür."""
     if _derinlik() >= _max_derinlik():
         raise Hata(f"devretme derinliği sınırı ({_max_derinlik()}) doldu: bu süreç zaten bir işçi. İşi kendin yap "
                    "ya da yöneticine dön. (Gerekirse `ayar --max-derinlik N`.)")
+    secim = None
+    if arac == "oto":
+        secim = yonlendir(rol=rol, etiket=etiket, brief=brief,
+                          kip="read-only" if rol in SALT_OKUR_ROLLER else kip)
+        arac = secim["arac"]
+        print(f"secim: {secim['metin']}", file=sys.stderr)
     arac = _arac(arac)
+    yedek = [y for y in dict.fromkeys(yedek or []) if y != arac]
+    for y in yedek:
+        if y not in ARACLAR:
+            raise Hata(f"bilinmeyen yedek işçi '{y}'. Seçenekler: {', '.join(ARACLAR)}")
+    if not secim and bekleme(arac):
+        print(f"Uyarı: {arac} {_bekleme_metni(bekleme(arac))}; yine de çalıştırılıyor (açıkça istendi).",
+              file=sys.stderr)
+    kullanici_siniri = dict(sinir or {})
     if arac in _zincir():
         raise Hata(f"döngü: '{arac}' bu devretme zincirinde zaten var ({' > '.join(_zincir())}).")
     onek = _bul(arac)
@@ -949,13 +1018,22 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
         raise Hata(f"şema dosyası yok: {sema}")
     sema = str(Path(sema).resolve()) if sema else None
     kimlik = _yeni_kimlik(etiket)
+    ek = dict(ek_meta or {}, dogrula_zaman_asimi=dogrula_zaman_asimi or DOGRULA_ZAMAN)
+    if secim:
+        ek["secim"] = secim
+    if yedek:
+        ek["yedekler"] = yedek
+        ek["baslat_secenekleri"] = {"etiket": etiket, "zaman_asimi": zaman_asimi, "ham": ham,
+                                    "sinir": kullanici_siniri or None, "beyin": beyin}
+    if worktree and _ayar_kurulum(ana):
+        ek["kurulum_komut"] = _ayar_kurulum(ana)
+        ek["kurulum_zaman_asimi"] = _ayar_oku().get("kurulum_zaman_asimi") or KURULUM_ZAMAN
     beyin_eki = _beyin_is_oncesi(kimlik, arac, ana, ham, beyin or {})  # kurallar, --gorev sahiplenme
     try:
         return _is_baslat_devami(arac, ana, beyin_eki["onsoz"] + brief, kimlik, beyin_eki, onek=onek, model=model,
                                  kip=kip, rol=rol, worktree=worktree, zaman_asimi=zaman_asimi, ham=ham,
                                  sema=sema, sinir=sinir, arka=arka,
-                                 dogrula=_dogrula_coz(dogrula, kip, ana), ek_meta=dict(ek_meta or {},
-                                 dogrula_zaman_asimi=dogrula_zaman_asimi or DOGRULA_ZAMAN))
+                                 dogrula=_dogrula_coz(dogrula, kip, ana), ek_meta=ek, istek=brief)
     except BaseException:
         alinan = beyin_eki["meta"].get("gorev")
         if alinan:  # görev alındı ama iş başlayamadı ya da yarıda kesildi (sahiplik yeniden denetlenir)
@@ -965,17 +1043,19 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
 
 
 def _is_baslat_devami(arac, ana, brief, kimlik, beyin_eki, *, onek, model, kip, rol, worktree, zaman_asimi,
-                      ham, sema, sinir, arka, dogrula=None, ek_meta=None):
+                      ham, sema, sinir, arka, dogrula=None, ek_meta=None, istek=None):
     d = ISLER / kimlik
     d.mkdir(parents=True)
     calisma, dal, wt_kok, ana_kok = ana, None, None, None
+    kopyalanan = None
     if worktree:
         calisma, wt_kok, ana_kok, dal = _worktree_ac(ana, kimlik)
         calisma.mkdir(parents=True, exist_ok=True)
+        kopyalanan = worktreeinclude_kopyala(ana_kok, wt_kok)  # .worktreeinclude: yok sayılan yerel dosyalar
     # Başsız agy izinsiz komutta turu bitirir: izin listesini işçiye baştan söyle.
     komutlar = (sinir or {}).get("izin") if arac == "agy" else None
     metin = _zarf(kimlik, rol, brief, ham, komutlar)
-    (d / "tur-1-brief.md").write_text(metin, encoding="utf-8")
+    (d / "tur-1-brief.md").write_text(gizle(metin), encoding="utf-8")  # kayıt gizlenir; işçiye ham metin gider
     son = d / "tur-1-son.md"
     cmd, girdi = _komut(arac, onek, model, kip, calisma, None, metin, son, zaman_asimi, sema, sinir)
     simdi = _simdi()
@@ -986,15 +1066,18 @@ def _is_baslat_devami(arac, ana, brief, kimlik, beyin_eki, *, onek, model, kip, 
             "ust_is": os.environ.get("ISCI_YONET_UST_IS") or None, "zincir": [*_zincir(), arac],
             "sema": sema, "sinir": sinir or None, "surum": SURUM,
             "durum": "calisiyor", "arka": bool(arka), "tur_baslangic": simdi, "dogrula_komut": dogrula,
+            "git_durum_once": _git(calisma, "status", "--porcelain") if kip == "workspace-write" else None,
             **(ek_meta or {})}
+    if kopyalanan:
+        meta["worktree_kopyalanan"] = {"sayi": len(kopyalanan), "ornek": kopyalanan[:20]}
     if beyin_eki["meta"]:
         meta["beyin"] = beyin_eki["meta"]
     _kalp(d)  # `durum` ilk andan doğru çalışsın
     _meta_yaz(d, meta)
     if arka:
-        _arka_baslat(d, meta, 1, cmd, girdi, zaman_asimi)
+        _arka_baslat(d, meta, 1, cmd, girdi, zaman_asimi, istek)
     else:
-        _tur_calistir(d, meta, 1, cmd, girdi, zaman_asimi)
+        _tur_calistir(d, meta, 1, cmd, girdi, zaman_asimi, istek)
     return meta, son
 
 
@@ -1018,7 +1101,7 @@ def is_devam(kimlik, mesaj, zaman_asimi=1800, izin=None, arka=False):
                  f"yerden devam et.\n\n{mesaj}")
     onek = _bul(meta["arac"])
     tur = meta["tur"] + 1
-    (d / f"tur-{tur}-brief.md").write_text(mesaj, encoding="utf-8")
+    (d / f"tur-{tur}-brief.md").write_text(gizle(mesaj), encoding="utf-8")
     son = d / f"tur-{tur}-son.md"
     cmd, girdi = _komut(meta["arac"], onek, meta.get("model"), meta["kip"], meta["dizin"],
                         meta["oturum_id"], mesaj, son, zaman_asimi, meta.get("sema"), meta.get("sinir"))
@@ -1026,7 +1109,7 @@ def is_devam(kimlik, mesaj, zaman_asimi=1800, izin=None, arka=False):
         (d / "iptal").unlink()  # önceki turun iptal bayrağı yeni turu durdurmasın
     meta.update({"tur": tur, "durum": "calisiyor", "arka": bool(arka), "tur_baslangic": _simdi(), "bitis": None,
                  "hata": None, "reddedilen": None, "son_cikis_kodu": None, "isci_pid": None, "kosucu_pid": None,
-                 "tur_kullanim": None})
+                 "tur_kullanim": None, "hata_turu": None})
     _kalp(d)
     _meta_yaz(d, meta)
     if arka:
@@ -1091,8 +1174,26 @@ def ozet(meta, son_dosya):
                 f"dizin: {meta['dizin']}"]
     if meta.get("dal"):
         satirlar.append(f"worktree_dali: {meta['dal']}  (uygulamak için: al --is {k}; atmak için: temizle --is {k})")
+    if meta.get("secim"):
+        satirlar.append(f"secim: {meta['secim'].get('metin')}")
+    if meta.get("yedek_of"):
+        satirlar.append(f"yedek_of: {meta['yedek_of']}  (o iş kota/giriş hatasıyla bitti; bu iş yedek işçide)")
     if meta.get("hata"):
         satirlar.append(f"HATA: {meta['hata']}")
+    if meta.get("hata_turu"):
+        bek = meta.get("bekleme") or {}
+        satirlar.append(f"HATA_TURU: {meta['hata_turu']}" + (
+            f"  ({meta['arac']} {_bekleme_metni({'bitis': bek.get('bitis'), 'neden': meta['hata_turu'], 'kaynak': bek.get('kaynak')})})"
+            if bek else ""))
+    if meta.get("yedek_is"):
+        satirlar.append(f"YEDEK: aynı iş {meta.get('yedek_arac') or '?'} ile yeniden başlatıldı: is {meta['yedek_is']}  "
+                        f"(goster --is {meta['yedek_is']})")
+    elif meta.get("yedek_atlandi"):
+        satirlar.append(f"YEDEK_YOK: {meta['yedek_atlandi']}")
+    if (meta.get("kurulum") or {}).get("komut"):
+        kur = meta["kurulum"]
+        satirlar.append(f"kurulum: {'GECTI' if kur.get('gecti') else 'KALDI'} (kod {kur.get('cikis_kodu')}, "
+                        f"{kur.get('sure')} sn)  $ {kur.get('komut')}  çıktı: {kur.get('cikti_yolu')}")
     if meta.get("reddedilen"):
         satirlar.append("REDDEDILEN_ISLEMLER: " + json.dumps(meta["reddedilen"], ensure_ascii=False)[:600]
                         + "  (işçi başarı dese de bu işlemler yapılmadı)")
@@ -1203,6 +1304,51 @@ def cmd_ayar(a):
         ayar["claude_izin"] = [i for i in a.claude_izin if i.strip()]
     if a.agy_izin is not None:
         ayar["agy_izin"] = [i for i in a.agy_izin if i.strip()]
+    if getattr(a, "kural", None) is not None or getattr(a, "kural_dosyasi", None) or getattr(a, "sira", None):
+        y = ayar.get("yonlendirme") if isinstance(ayar.get("yonlendirme"), dict) else {}
+        kurallar = y.get("kurallar") or []
+        if getattr(a, "kural_dosyasi", None):
+            try:
+                dosya = json.loads(Path(a.kural_dosyasi).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                raise Hata(f"kural dosyası okunamadı: {e}")
+            dosya = {"kurallar": dosya} if isinstance(dosya, list) else dosya
+            if not isinstance(dosya, dict):
+                raise Hata('kural dosyası {"kurallar": [...], "sira": [...]} ya da bir liste olmalı')
+            kurallar = [k if isinstance(k, str) else f"{k.get('kosul') or '*'}:"
+                        + ("|".join(k["arac"]) if isinstance(k.get("arac"), list) else str(k.get("arac")))
+                        for k in dosya.get("kurallar") or []]
+            if dosya.get("sira"):
+                y["sira"] = list(dosya["sira"])
+        if getattr(a, "kural", None) is not None:
+            kurallar = [k for k in a.kural if k.strip()]
+        y["kurallar"] = [kural_coz(k)["metin"] for k in kurallar]  # geçersiz kural kaydedilmez
+        if getattr(a, "sira", None):
+            y["sira"] = [x.strip() for x in a.sira.split(",") if x.strip()]
+        for x in y.get("sira") or []:
+            if x not in ARACLAR:
+                raise Hata(f"--sira: bilinmeyen işçi '{x}'")
+        ayar["yonlendirme"] = y
+    if getattr(a, "kurulum", None) is not None:
+        kok = str(_depo_koku(getattr(a, "ayar_dizin", None) or os.getcwd()))
+        tablo = ayar.get("kurulum") if isinstance(ayar.get("kurulum"), dict) else {}
+        if a.kurulum.strip():
+            tablo[kok] = a.kurulum.strip()
+        else:
+            tablo.pop(kok, None)
+        ayar["kurulum"] = tablo
+        print(f"kurulum ({kok}): {tablo.get(kok) or '(kaldırıldı)'}", file=sys.stderr)
+    if getattr(a, "kurulum_zaman_asimi", None):
+        ayar["kurulum_zaman_asimi"] = max(1, a.kurulum_zaman_asimi)
+    if getattr(a, "bekleme_temizle", None) is not None:
+        yol = KOK / "limitler.json"
+        with _kilit(yol):
+            limitler = _limitler_oku()
+            tablo = limitler.get("bekleme") if isinstance(limitler.get("bekleme"), dict) else {}
+            for x in a.bekleme_temizle or list(tablo):
+                tablo.pop(x, None)
+            limitler["bekleme"] = tablo
+            _atomik_yaz(yol, json.dumps(limitler, ensure_ascii=False, indent=2))
     AYAR.write_text(json.dumps(ayar, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(ayar, ensure_ascii=False))
     return 0
@@ -1279,9 +1425,25 @@ def _arka_bas(a, meta):
 
 
 def _is_sonucu_bas(a, meta, son):
-    _bas(a, _sonuc_json(ISLER / meta["kimlik"], meta, son), ozet(meta, son))
+    """Bitmiş işin özeti. İş kota/giriş hatasıyla yedek işçiye geçtiyse zincir izlenir: özet son işindir,
+    öncekiler başta kısaca söylenir (JSON: yedek_zinciri)."""
+    zincir = yedek_zinciri(meta) if meta.get("yedek_is") else [(ISLER / meta["kimlik"], meta)]
+    d, son_meta = zincir[-1]
+    if len(zincir) > 1:
+        son = d / f"tur-{son_meta.get('tur')}-son.md"
+    veri = _sonuc_json(d, son_meta, son)
+    satirlar = []
+    if len(zincir) > 1:
+        veri["yedek_zinciri"] = _zincir_veri(zincir)
+        satirlar += [f"YEDEK ZİNCİRİ: {m['kimlik']} ({m.get('arac')}: {m.get('hata_turu')}) -> {m.get('yedek_is')}"
+                     for _, m in zincir[:-1]]
+    _bas(a, veri, "\n".join([*satirlar, ozet(son_meta, son)]))
     # İşçi başarılı bitse de bu turun doğrulaması kaldıysa sonuç başarısızdır.
-    return 0 if meta.get("son_cikis_kodu") == 0 and _kapi_durumu(meta)[0] != "kaldi" else 1
+    return 0 if son_meta.get("son_cikis_kodu") == 0 and _kapi_durumu(son_meta)[0] != "kaldi" else 1
+
+
+def _yedek_listesi(metin):
+    return [x.strip() for x in (metin or "").split(",") if x.strip()]
 
 
 def cmd_calistir(a):
@@ -1291,7 +1453,10 @@ def cmd_calistir(a):
                                                   ("izin", a.izin)) if v}, arka=a.arka,
                           beyin={"gorev": getattr(a, "gorev", None), "kuralsiz": getattr(a, "kuralsiz", False),
                                  "kasa": getattr(a, "kasa", None)},
-                          dogrula=getattr(a, "dogrula", None), dogrula_zaman_asimi=getattr(a, "dogrula_zaman_asimi", None))
+                          dogrula=getattr(a, "dogrula", None), dogrula_zaman_asimi=getattr(a, "dogrula_zaman_asimi", None),
+                          yedek=_yedek_listesi(getattr(a, "yedek", None)))
+    if not a.arka:
+        meta = _is_meta(meta["kimlik"])[1]  # yedek bağlantısı turdan sonra meta'ya yazılır
     return _arka_bas(a, meta) if a.arka else _is_sonucu_bas(a, meta, son)
 
 
@@ -1417,7 +1582,8 @@ def _durum_veri(d, meta):
             "son_olay_yasi_sn": None if gunluk_yasi is None else round(gunluk_yasi, 1),
             "kosucu_pid": meta.get("kosucu_pid"), "isci_pid": meta.get("isci_pid"),
             "cikis_kodu": meta.get("son_cikis_kodu"), "hata": meta.get("hata"), "bitis": meta.get("bitis"),
-            "kullanim": meta.get("kullanim"), "kayit": str(d)}
+            "kullanim": meta.get("kullanim"), "kayit": str(d), "hata_turu": meta.get("hata_turu"),
+            "yedek_is": meta.get("yedek_is") if durum in SON_DURUMLAR else None}
     if veri["gecen_sure_sn"] is not None:
         veri["gecen_sure_sn"] = round(veri["gecen_sure_sn"], 1)
     return veri
@@ -1454,11 +1620,17 @@ def cmd_durum(a):
 def cmd_bekle(a):
     d, meta = _is_meta(a.is_)
     son_an = time.monotonic() + max(0, a.en_cok)
+    kimlik = a.is_
     while True:
-        meta = _is_meta(a.is_)[1]
+        d, meta = _is_meta(kimlik)
         durum = _durum_hesapla(d, meta)
+        if durum in SON_DURUMLAR and meta.get("yedek_is"):
+            # Kota/giriş hatası: aynı iş yedek işçide sürüyor; onu bekle (özet zinciri söyler).
+            kimlik = meta["yedek_is"]
+            continue
         if durum in SON_DURUMLAR or durum == "bilinmiyor":
-            return _is_sonucu_bas(a, meta, d / f"tur-{meta.get('tur')}-son.md")
+            meta = _is_meta(a.is_)[1]
+            return _is_sonucu_bas(a, meta, ISLER / a.is_ / f"tur-{meta.get('tur')}-son.md")
         if durum == "oldu":
             v = _durum_veri(d, meta)
             _bas(a, {**v, "bitti": False},
@@ -1471,7 +1643,7 @@ def cmd_bekle(a):
             _bas(a, {**v, "bitti": False}, "\n".join([
                 f"is: {meta['kimlik']}  durum: calisiyor  hâlâ çalışıyor ({_sure_metni(v['gecen_sure_sn'])} geçti)"
                 + (f"  son_etkinlik: {v['son_etkinlik']}" if v["son_etkinlik"] else ""),
-                f"Tekrar bekle: {_komut_onek()} bekle --is {meta['kimlik']} --en-cok {BEKLE_VARSAYILAN}"]))
+                f"Tekrar bekle: {_komut_onek()} bekle --is {a.is_} --en-cok {BEKLE_VARSAYILAN}"]))
             return 3
         time.sleep(min(BEKLE_ARALIK, kalan))
 
@@ -1520,7 +1692,11 @@ def cmd_kosucu(a):
         meta.update({"durum": "hata", "son_cikis_kodu": 1, "bitis": _simdi(), "hata": f"koşucu başlayamadı: {e}"})
         _tur_kapat(d, meta, {}, 0)
         raise
-    _tur_calistir(d, meta, a.tur, komut["cmd"], komut.get("girdi"), komut.get("zaman_asimi"))
+    try:
+        _tur_calistir(d, meta, a.tur, komut["cmd"], komut.get("girdi"), komut.get("zaman_asimi"), komut.get("istek"))
+    finally:
+        with contextlib.suppress(OSError):
+            (d / f"tur-{a.tur}-komut.json").unlink()  # brief'in ham kopyası diskte kalmasın
     with contextlib.suppress(OSError):
         (d / f"tur-{a.tur}-komut.json").unlink()
     print(f"{_simdi()} tur {a.tur} bitti: durum={meta.get('durum')} cikis_kodu={meta.get('son_cikis_kodu')}")
@@ -1540,6 +1716,8 @@ def _model_haritasi(liste):
 def cmd_danis(a):
     soru = _metin_al(a.soru, "soru")
     modeller = _model_haritasi(a.model)
+    if getattr(a, "tutum", None) or getattr(a, "kor", False) or getattr(a, "ben", None):
+        return danis_kor(a, soru, _araclar(a.araclar), modeller)
     isler = [(arac, (lambda arac=arac: is_baslat(arac, a.dizin, soru, model=modeller.get(arac), kip="read-only",
                                                   rol=a.rol, etiket=f"danis-{arac}", zaman_asimi=a.zaman_asimi)))
              for arac in _araclar(a.araclar)]
@@ -1647,6 +1825,12 @@ def cmd_al(a):
 
 
 def cmd_temizle(a):
+    if getattr(a, "eski", None) is not None:
+        if a.is_:
+            raise Hata("--is ile --eski birlikte verilmez.")
+        return eski_temizle(a)
+    if not a.is_:
+        raise Hata("--is K ya da --eski GUN ver.")
     d, meta = _is_meta(a.is_)
     veri = {"kimlik": meta["kimlik"], "worktree": None, "dal": meta.get("dal"), "dal_silindi": False}
     if not meta.get("worktree"):
@@ -1773,6 +1957,8 @@ def cmd_kullanim(a):
         liste.append(g)
     limitler = _json_oku(KOK / "limitler.json")
     limitler = limitler if isinstance(limitler, dict) else {}
+    bekleyenler = {k: v for k, v in (limitler.pop("bekleme", None) or {}).items()
+                   if isinstance(v, dict) and bekleme(k)}
     not_ = ("Limitler bir işçi turunda görülen son değerdir; yetkili kaynak aracın kendisidir. agy başsız kipte "
             f"kota bilgisi vermez. tahmini_maliyet_usd: {MALIYET_NOTU}.")
     metin = [f"Son {a.gun} gün ({defter}):"]
@@ -1786,8 +1972,12 @@ def cmd_kullanim(a):
     metin += [f"  {_limit_metni(arac, kayit)}" for arac, kayit in sorted(limitler.items()) if isinstance(kayit, dict)]
     if not limitler:
         metin.append("  (henüz yok)")
+    if bekleyenler:
+        metin.append("Beklemedeki işçiler (--yedek ve --arac oto atlar; temizlemek için ayar --bekleme-temizle):")
+        metin += [f"  {k}: {_bekleme_metni(v)}" for k, v in sorted(bekleyenler.items())]
     metin.append("Not: " + not_)
-    _bas(a, {"gun": a.gun, "gruplar": liste, "limitler": limitler, "defter": str(defter), "not": not_}, "\n".join(metin))
+    _bas(a, {"gun": a.gun, "gruplar": liste, "limitler": limitler, "bekleme": bekleyenler, "defter": str(defter),
+             "not": not_}, "\n".join(metin))
     return 0
 
 
@@ -2044,7 +2234,7 @@ def _beyin_is_oncesi(kimlik, arac, dizin, ham, secenek):
 def _beyin_is_sonrasi(d, meta):
     """İşçi başarısız biterse sahiplenilen görev bırakılır (kabul edilecek bir sonuç yok)."""
     gorev = (meta.get("beyin") or {}).get("gorev")
-    if not gorev or meta.get("son_cikis_kodu") == 0:
+    if not gorev or meta.get("son_cikis_kodu") == 0 or gorev.get("sonuc") or gorev.get("hata"):
         return
     tamam, metin = gorev_birak(gorev.get("kasa"), gorev, f"İşçi Yönet işi {meta['kimlik']} başarısız bitti")
     gorev["sonuc" if tamam else "hata"] = metin
@@ -2189,6 +2379,13 @@ def _karar_ver(a, karar):
     d, meta = _is_meta(a.is_)
     if _derinlik() >= 1:
         raise Hata("bu süreç bir işçi: işçiler Beyin'e kayıt yazmaz, kararı yönetici verir.")
+    mesajlar = []
+
+    def bildir(metin):
+        """Metin kipinde hemen basılır; --json'da yalnız toplanır ve tek nesneye girer."""
+        mesajlar.append(metin)
+        if not getattr(a, "json", False):
+            print(metin)
     if not meta.get("bitis"):
         raise Hata("iş henüz bitmedi (bitis yok).")
     beyin = meta.setdefault("beyin", {})
@@ -2202,25 +2399,25 @@ def _karar_ver(a, karar):
     if karar == "kabul":
         kayit["not"], kayit["kanit"] = a.not_, a.kanit or []
         if meta.get("worktree") and not meta.get("alindi"):
-            print(f"Uyarı: worktree değişiklikleri henüz ana klasöre uygulanmadı (al --is {meta['kimlik']}).")
+            bildir(f"Uyarı: worktree değişiklikleri henüz ana klasöre uygulanmadı (al --is {meta['kimlik']}).")
     else:
         kayit["neden"] = a.neden
     beyin[karar] = kayit
     _meta_yaz(d, meta)
     if yazildi:
-        print(f"Bu {karar} Beyin'e zaten kaydedildi ({onceki['makbuz'].get('event_id')}); yeniden yazılmadı.")
+        bildir(f"Bu {karar} Beyin'e zaten kaydedildi ({onceki['makbuz'].get('event_id')}); yeniden yazılmadı.")
     olay = f"isci-yonet:{meta['kimlik']}:{karar}"
     kasa = _beyin_kasa(a.kasa, meta.get("ana_dizin") or meta.get("dizin"))
     yonetici = _yonetici(a.yonetici)
     sonuc = 0
     if not kasa:
         kayit["makbuz"] = {"durum": "kasa-yok", "event_id": olay}
-        print(f"Beyin kasası bulunamadı: {karar} yalnız yerel kayda yazıldı ({ISLER / meta['kimlik']}/meta.json). "
+        bildir(f"Beyin kasası bulunamadı: {karar} yalnız yerel kayda yazıldı ({ISLER / meta['kimlik']}/meta.json). "
               "Kasayı --kasa ya da `ayar --kasa YOL` ile ver ve komutu yinele.")
         sonuc = 3
     elif not yonetici:
         kayit["makbuz"] = {"durum": "yonetici-bilinmiyor", "event_id": olay}
-        print("Yönetici istemci anlaşılamadı: --yonetici claude|codex|antigravity ver ve komutu yinele "
+        bildir("Yönetici istemci anlaşılamadı: --yonetici claude|codex|antigravity ver ve komutu yinele "
               f"({karar} yerel kayda yazıldı).")
         sonuc = 3
     elif not yazildi:
@@ -2234,29 +2431,31 @@ def _karar_ver(a, karar):
         if kod == 0 and isinstance(veri, dict):
             kayit["makbuz"] = {"durum": "yazildi", "event_id": olay, "kaynak": veri.get("source"),
                                "kasa": kasa, "harness": yonetici}
-            print(f"Beyin'e kaydedildi: {olay} -> {veri.get('source')}")
+            bildir(f"Beyin'e kaydedildi: {olay} -> {veri.get('source')}")
         else:
             kayit["makbuz"] = {"durum": "hata", "event_id": olay, "hata": hata}
-            print(f"Beyin'e yazılamadı ({hata}). {karar} yerel kayda yazıldı; sorunu giderip komutu yinele.")
+            bildir(f"Beyin'e yazılamadı ({hata}). {karar} yerel kayda yazıldı; sorunu giderip komutu yinele.")
             sonuc = 3
     gorev = beyin.get("gorev")
     if gorev and gorev.get("sonuc"):
-        print(f"Görev {gorev['id']} değişmedi: daha önce {gorev['sonuc']}.")
+        bildir(f"Görev {gorev['id']} değişmedi: daha önce {gorev['sonuc']}.")
     elif gorev:
         if not kasa:
-            print(f"Görev {gorev['id']} değişmedi: kasa yok.")
+            bildir(f"Görev {gorev['id']} değişmedi: kasa yok.")
         elif karar == "kabul" and kayit["makbuz"].get("durum") == "yazildi":
             tamam, metin = gorev_kapat(kasa, gorev, kayit["makbuz"].get("kaynak"))
             gorev["sonuc" if tamam else "hata"] = metin
-            print(f"Görev {gorev['id']}: {metin}")
+            bildir(f"Görev {gorev['id']}: {metin}")
             sonuc = sonuc or (0 if tamam else 3)
         elif karar == "reddet":
             tamam, metin = gorev_birak(kasa, gorev, f"İşçi Yönet işi {meta['kimlik']} reddedildi: {a.neden}"[:300])
             gorev["sonuc" if tamam else "hata"] = metin
-            print(f"Görev {gorev['id']}: {metin}")
+            bildir(f"Görev {gorev['id']}: {metin}")
             sonuc = sonuc or (0 if tamam else 3)
     _meta_yaz(d, meta)
-    print(f"{karar}: {meta['kimlik']}  zaman: {kayit['zaman']}")
+    bildir(f"{karar}: {meta['kimlik']}  zaman: {kayit['zaman']}")
+    _bas(a, {"kimlik": meta["kimlik"], "karar": karar, "zaman": kayit["zaman"], "makbuz": kayit.get("makbuz"),
+             "gorev": beyin.get("gorev"), "cikis_kodu": sonuc, "mesajlar": mesajlar}, None)
     return sonuc
 
 
@@ -2298,45 +2497,58 @@ def _bekleyen_mi(m):
 def cmd_liste_beyin(a):
     if not a.bekleyen:
         return cmd_liste(a)
-    bulunan = 0
+    isler, satirlar = [], []
     for d in sorted(ISLER.iterdir()) if ISLER.is_dir() else []:
-        try:
-            m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        m = _json_oku(d / "meta.json")
+        if not isinstance(m, dict) or "kimlik" not in m or not _bekleyen_mi(m):
             continue
-        if not _bekleyen_mi(m):
-            continue
-        bulunan += 1
         gorev = ((m.get("beyin") or {}).get("gorev") or {}).get("id")
         durum = ("alindi" if m.get("alindi") else "worktree'de" if m.get("worktree") and not m.get("temizlendi")
                  else "temizlendi" if m.get("temizlendi") else "klasörde")
-        print(f"{m['kimlik']}  {m.get('arac')}/{m.get('model') or '-'}  kod={m.get('son_cikis_kodu')}  {durum}"
-              + (f"  gorev={gorev}" if gorev else "") + f"  {m.get('ana_dizin') or m.get('dizin')}")
-    if not bulunan:
-        print("(karar bekleyen iş yok)")
+        isler.append({"kimlik": m["kimlik"], "arac": m.get("arac"), "model": m.get("model"),
+                      "cikis_kodu": m.get("son_cikis_kodu"), "yer": durum, "gorev": gorev,
+                      "dizin": m.get("ana_dizin") or m.get("dizin")})
+        satirlar.append(f"{m['kimlik']}  {m.get('arac')}/{m.get('model') or '-'}  kod={m.get('son_cikis_kodu')}  {durum}"
+                        + (f"  gorev={gorev}" if gorev else "") + f"  {m.get('ana_dizin') or m.get('dizin')}")
+    not_ = ("doğrula, sonra kabul --is K --kanit \"komut: sonuç\" ya da reddet --is K --neden \"...\".")
+    if not isler:
+        satirlar.append("(karar bekleyen iş yok)")
     else:
-        print(f"{bulunan} iş karar bekliyor: doğrula, sonra kabul --is K --kanit \"komut: sonuç\" ya da "
-              "reddet --is K --neden \"...\".")
+        satirlar.append(f"{len(isler)} iş karar bekliyor: {not_}")
+    _bas(a, {"isler": isler, "bekleyen": len(isler), "not": not_}, "\n".join(satirlar))
     return 0
 
 
-def cmd_goster_beyin(a):
-    kod = cmd_goster(a)
-    _, meta = _is_meta(a.is_)
+def _beyin_bilgisi(meta):
+    """goster için yöneticinin Beyin kayıtları (karar, makbuz, görev, kurallar): (veri, metin satırları)."""
     beyin = meta.get("beyin") or {}
+    veri, satirlar = {}, []
     for karar in ("kabul", "reddet"):
         if (beyin.get(karar) or {}).get("zaman"):
             makbuz = beyin[karar].get("makbuz") or {}
-            print(f"beyin_{karar}: {beyin[karar]['zaman']}  makbuz: {makbuz.get('durum') or '-'}"
-                  + (f" ({makbuz['event_id']})" if makbuz.get("event_id") else ""))
+            veri[karar] = {"zaman": beyin[karar]["zaman"], "makbuz": makbuz.get("durum"),
+                           "event_id": makbuz.get("event_id")}
+            satirlar.append(f"beyin_{karar}: {beyin[karar]['zaman']}  makbuz: {makbuz.get('durum') or '-'}"
+                            + (f" ({makbuz['event_id']})" if makbuz.get("event_id") else ""))
     if beyin.get("gorev"):
         g = beyin["gorev"]
-        print(f"beyin_gorev: {g['id']}  {g.get('sonuc') or g.get('hata') or 'işçide'}")
+        veri["gorev"] = {"id": g["id"], "durum": g.get("sonuc") or g.get("hata") or "işçide"}
+        satirlar.append(f"beyin_gorev: {g['id']}  {veri['gorev']['durum']}")
     if beyin.get("kurallar"):
         k = beyin["kurallar"]
-        print(f"proje_kurallari: {k.get('karakter', 0)} karakter  kaynak: {', '.join(k.get('kaynaklar') or []) or '-'}"
-              + (f"  ({k['hata']})" if k.get("hata") else ""))
-    return kod
+        veri["kurallar"] = {"karakter": k.get("karakter", 0), "kaynaklar": k.get("kaynaklar") or [],
+                            "hata": k.get("hata")}
+        satirlar.append(f"proje_kurallari: {k.get('karakter', 0)} karakter  kaynak: "
+                        f"{', '.join(k.get('kaynaklar') or []) or '-'}" + (f"  ({k['hata']})" if k.get("hata") else ""))
+    return veri, satirlar
+
+
+def cmd_goster_beyin(a):
+    d, meta = _is_meta(a.is_)
+    son = d / f"tur-{meta['tur']}-son.md"
+    veri, satirlar = _beyin_bilgisi(meta)
+    _bas(a, {**_sonuc_json(d, meta, son), "beyin": veri}, "\n".join([ozet(meta, son), *satirlar]))
+    return 0
 
 
 def _beyin_altkomutlar(alt):
@@ -2371,6 +2583,8 @@ def _beyin_altkomutlar(alt):
         else:
             s.add_argument("--neden", required=True, metavar="METIN", help="neden reddedildi")
         s.add_argument("--kasa", metavar="YOL", help="Beyin kasası (varsayılan: otomatik bul)")
+        s.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                       help="çıktıyı tek bir JSON nesnesi olarak ver")
         s.add_argument("--yonetici", choices=(*YONETICILER, "agy"),
                        help="makbuzu yazan istemci (varsayılan: ortamdan anlaşılır)")
         s.set_defaults(f=cmd_kabul if ad == "kabul" else cmd_reddet)
@@ -2454,43 +2668,8 @@ def dogrulama_kos(d, meta, komut, zaman_asimi=None):
     gecmis = meta.setdefault("dogrulamalar", [])
     cikti = d / f"dogrulama-{len(gecmis) + 1}.txt"
     print(f"[{meta['kimlik']}] DOĞRULAMA: $ {komut}  (dizin: {meta['dizin']})", file=sys.stderr)
-    basla = time.monotonic()
-    asim = iptal = False
-    with open(cikti, "w", encoding="utf-8", errors="replace") as f:
-        f.write(f"$ {komut}\n# dizin: {meta['dizin']}\n")
-        f.flush()
-        try:
-            p = subprocess.Popen(komut, shell=True, cwd=str(meta["dizin"]), env=cocuk_ortami({"BEYIN_V3_SKIP": "1"}),
-                                 stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, **_ayri_grup())
-        except OSError as e:
-            f.write(f"başlatılamadı: {e}\n")
-            kod = 127
-        else:
-            son_kalp = 0.0
-            try:
-                while True:
-                    try:
-                        kod = p.wait(timeout=IPTAL_ARALIK)
-                        break
-                    except subprocess.TimeoutExpired:
-                        pass
-                    if (d / "iptal").exists() or time.monotonic() - basla > zaman_asimi:
-                        iptal = (d / "iptal").exists()
-                        asim = not iptal
-                        surec_oldur(p)
-                        p.wait()
-                        kod = 130 if iptal else 124
-                        break
-                    if time.monotonic() - son_kalp >= KALP_ARALIK:
-                        _kalp(d)
-                        son_kalp = time.monotonic()
-            except BaseException:
-                surec_oldur(p)
-                raise
-    if asim:
-        with open(cikti, "a", encoding="utf-8") as f:
-            f.write(f"\n# zaman aşımı ({zaman_asimi} sn): komut durduruldu\n")
-    kayit = {"komut": komut, "cikis_kodu": kod, "gecti": kod == 0, "sure": round(time.monotonic() - basla, 1),
+    kod, asim, iptal, sure = kabuk_kos(d, komut, meta["dizin"], cikti, zaman_asimi)
+    kayit = {"komut": komut, "cikis_kodu": kod, "gecti": kod == 0, "sure": sure,
              "cikti_yolu": str(cikti), "tur": meta.get("tur"), "zaman": _simdi(), "dizin": str(meta["dizin"]),
              "zaman_asimi": asim, "iptal": iptal}
     gecmis.append(kayit)
@@ -2600,6 +2779,10 @@ def _inceleyiciler(metin, haric=None, ayni_aile=False, tek=False):
     """İnceleyici listesi. haric: işi yapan aile; açıkça istenmedikçe (ayni_aile) çıkarılır.
     Verilmezse kurulu olanlar (tek=True: yalnız ilki; döngüde her tur bu kadar çağrı demektir)."""
     secilen = [x.strip() for x in (metin or "").split(",") if x.strip()]
+    if secilen == ["oto"]:
+        secim = yonlendir(rol="inceleyici", kip="read-only", haric=() if ayni_aile or not haric else (haric,))
+        print(f"inceleyici secim: {secim['metin']}", file=sys.stderr)
+        return [secim["arac"]]
     for x in secilen:
         if x not in ARACLAR:
             raise Hata(f"bilinmeyen işçi '{x}'. Seçenekler: {', '.join(ARACLAR)}")
@@ -2794,24 +2977,29 @@ def _inceleme_brief(arac, fark, temel, dosyalar, *, odak=None, sert=False, bagla
             + son), True
 
 
-def inceleme_yap(dizin, temel, araclar, *, odak=None, sert=False, modeller=None, baglam=None, zaman_asimi=1800,
-                 ek_meta=None, is_kaydi=None):
-    """Farkı inceleyicilere şemalı kararla inceletir, bulguları birleştirir. is_kaydi=(d, meta): sonuç
-    o işin meta'sına `incelemeler` olarak eklenir (al uyarısı ve döngü bunu okur). Sonucu döndürür."""
+def inceleme_hazirla(dizin, temel, araclar, *, odak=None, sert=False, baglam=None):
+    """CLI `incele` ve MCP `isci_incele` aynı yapılandırılmış incelemeyi bununla kurar: şema, farktaki
+    dosyalar ve her inceleyicinin brief'i. {"temel", "dosyalar", "sema", "briefler": {arac: (brief, kendi_okur)}}"""
     fark = _fark_metni(dizin, temel, kes=False)
     dosyalar = _fark_dosyalari(dizin, temel)
-    sema = str(_inceleme_sema_yolu())
-    modeller = modeller or {}
-    briefler = {arac: _inceleme_brief(arac, fark, temel, dosyalar, odak=odak, sert=sert, baglam=baglam)
-                for arac in araclar}
-    isler = [(arac, (lambda arac=arac: is_baslat(
-        arac, dizin, briefler[arac][0], model=modeller.get(arac), kip="read-only", rol="inceleyici",
-        etiket=f"incele-{arac}", zaman_asimi=zaman_asimi, sema=sema, ek_meta=ek_meta,
-        sinir={"okur_izin": list(CLAUDE_OKUR_GIT)} if arac == "claude" else None))) for arac in araclar]
-    sonuclar = _coklu(isler)
+    return {"temel": temel, "dosyalar": dosyalar, "sema": str(_inceleme_sema_yolu()),
+            "briefler": {arac: _inceleme_brief(arac, fark, temel, dosyalar, odak=odak, sert=sert, baglam=baglam)
+                         for arac in araclar}}
+
+
+def inceleyici_baslat(arac, dizin, hazirlik, *, model=None, zaman_asimi=1800, ek_meta=None, arka=False):
+    """Bir inceleyici işi: salt okur, şemalı karar; claude büyük farkı okuyabilsin diye yalnız git diff/status."""
+    return is_baslat(arac, dizin, hazirlik["briefler"][arac][0], model=model, kip="read-only", rol="inceleyici",
+                     etiket=f"incele-{arac}", zaman_asimi=zaman_asimi, sema=hazirlik["sema"], ek_meta=ek_meta,
+                     arka=arka, sinir={"okur_izin": list(CLAUDE_OKUR_GIT)} if arac == "claude" else None)
+
+
+def inceleme_birlestir(dizin, temel, dosyalar, kayitlar, *, kimlik=None, is_kaydi=None, is_tur=None):
+    """kayitlar: [(arac, meta | None, son_dosya | Hata, kendi_okudu)]. Kararları çözer, bulguları birleştirir,
+    kaydı yazar; is_kaydi=(d, meta) ise sonucu o işin meta'sına `incelemeler` olarak ekler (aynı kayıt bir kez)."""
     inceleyiciler, gecerli = [], []
-    for arac, meta, son in sonuclar:
-        g = {"arac": arac, "kendi_okudu": briefler[arac][1]}
+    for arac, meta, son, kendi in kayitlar:
+        g = {"arac": arac, "kendi_okudu": kendi}
         if meta is None:
             g.update({"kimlik": None, "hata": str(son), "gecerli": False, "karar": None})
         else:
@@ -2825,7 +3013,7 @@ def inceleme_yap(dizin, temel, araclar, *, odak=None, sert=False, modeller=None,
                 gecerli.append((arac, veri))
         inceleyiciler.append(g)
     bulgular, dusulen = _bulgulari_birlestir(gecerli, dosyalar)
-    sonuc = {"kimlik": _yeni_kimlik("incele"), "zaman": _simdi(), "dizin": str(dizin), "temel": temel,
+    sonuc = {"kimlik": kimlik or _yeni_kimlik("incele"), "zaman": _simdi(), "dizin": str(dizin), "temel": temel,
              "karar": _genel_karar(gecerli, bulgular), "inceleyiciler": inceleyiciler, "bulgular": bulgular,
              "dusulen": dusulen, "dosyalar": dosyalar,
              "sayilar": {o: sum(b["onem"] == o for b in bulgular) for o in ONEMLER},
@@ -2836,13 +3024,120 @@ def inceleme_yap(dizin, temel, araclar, *, odak=None, sert=False, modeller=None,
     if is_kaydi:
         d, meta = is_kaydi
         sonuc["is"] = meta["kimlik"]
-        meta.setdefault("incelemeler", []).append(
-            {"zaman": sonuc["zaman"], "tur": meta.get("tur"), "araclar": list(araclar),
-             "gecerli_araclar": [a for a, _ in gecerli], "karar": sonuc["karar"], "sayilar": sonuc["sayilar"],
-             "kayit": sonuc["kayit"]})
-        _meta_yaz(d, meta)
+        if not any(k.get("kayit") == sonuc["kayit"] for k in meta.get("incelemeler") or []):
+            meta.setdefault("incelemeler", []).append(
+                {"zaman": sonuc["zaman"], "tur": is_tur if is_tur is not None else meta.get("tur"),
+                 "araclar": [k[0] for k in kayitlar], "gecerli_araclar": [a for a, _ in gecerli],
+                 "karar": sonuc["karar"], "sayilar": sonuc["sayilar"], "kayit": sonuc["kayit"]})
+            _meta_yaz(d, meta)
     _atomik_yaz(Path(sonuc["kayit"]), json.dumps(sonuc, ensure_ascii=False, indent=2))
     return sonuc
+
+
+def inceleme_yap(dizin, temel, araclar, *, odak=None, sert=False, modeller=None, baglam=None, zaman_asimi=1800,
+                 ek_meta=None, is_kaydi=None):
+    """Farkı inceleyicilere şemalı kararla inceletir (ön planda, paralel), bulguları birleştirir."""
+    h = inceleme_hazirla(dizin, temel, araclar, odak=odak, sert=sert, baglam=baglam)
+    modeller = modeller or {}
+    sonuclar = _coklu([(arac, (lambda arac=arac: inceleyici_baslat(
+        arac, dizin, h, model=modeller.get(arac), zaman_asimi=zaman_asimi, ek_meta=ek_meta))) for arac in araclar])
+    return inceleme_birlestir(dizin, temel, h["dosyalar"],
+                              [(arac, meta, son, h["briefler"][arac][1]) for arac, meta, son in sonuclar],
+                              is_kaydi=is_kaydi)
+
+
+def _grup_yolu(grup):
+    if not grup or not re.fullmatch(r"[A-Za-z0-9-]+", grup):
+        raise Hata(f"'{grup}' kimlikli inceleme grubu yok.")
+    return KOK / "incelemeler" / f"{grup}.grup.json"
+
+
+def inceleme_arka(dizin, temel, araclar, *, odak=None, sert=False, modeller=None, zaman_asimi=1800, is_kaydi=None):
+    """Aynı yapılandırılmış incelemeyi arka planda başlatır: her inceleyici ayrı arka plan işi, hepsi bir grupta.
+    Bitince `incele-birlestir --grup G` (MCP: isci_incele_sonuc) birleşik kararı verir."""
+    h = inceleme_hazirla(dizin, temel, araclar, odak=odak, sert=sert)
+    grup = _yeni_kimlik("incele")
+    modeller = modeller or {}
+    ortak = {"grup": grup, "dizin": str(dizin), "temel": temel, "is": is_kaydi[1]["kimlik"] if is_kaydi else None}
+    isler = []
+    for arac in araclar:
+        try:
+            meta, _ = inceleyici_baslat(arac, dizin, h, model=modeller.get(arac), zaman_asimi=zaman_asimi, arka=True,
+                                        ek_meta={"inceleme": {**ortak, "kendi_okudu": h["briefler"][arac][1]}})
+            isler.append({"arac": arac, "kimlik": meta["kimlik"], "kendi_okudu": h["briefler"][arac][1]})
+        except Hata as e:
+            isler.append({"arac": arac, "kimlik": None, "hata": str(e), "kendi_okudu": h["briefler"][arac][1]})
+    if not any(i["kimlik"] for i in isler):
+        raise Hata("hiçbir inceleyici başlatılamadı: " + "; ".join(f"{i['arac']}: {i['hata']}" for i in isler))
+    kayit = {**ortak, "zaman": _simdi(), "dosyalar": h["dosyalar"], "isler": isler,
+             "is_tur": is_kaydi[1].get("tur") if is_kaydi else None}
+    _grup_yolu(grup).parent.mkdir(parents=True, exist_ok=True)
+    _atomik_yaz(_grup_yolu(grup), json.dumps(kayit, ensure_ascii=False, indent=2))
+    return kayit
+
+
+def _grup_bul(grup, isler):
+    """--grup G ya da --isler a,b (aynı gruptan): (grup kaydı, seçilen işler)."""
+    if not grup:
+        gruplar = set()
+        for k in isler:
+            _, meta = _is_meta(k)
+            g = (meta.get("inceleme") or {}).get("grup")
+            if not g:
+                raise Hata(f"{k} bir inceleme grubuna ait değil (incele --arka ya da isci_incele ile başlatılmadı).")
+            gruplar.add(g)
+        if len(gruplar) != 1:
+            raise Hata("işler farklı inceleme gruplarından: " + ", ".join(sorted(gruplar)))
+        grup = gruplar.pop()
+    kayit = _json_oku(_grup_yolu(grup))
+    if not isinstance(kayit, dict):
+        raise Hata(f"'{grup}' kimlikli inceleme grubu yok.")
+    secilen = [i for i in kayit["isler"] if not isler or i.get("kimlik") in isler]
+    if isler and len(secilen) != len(set(isler)):
+        raise Hata("bazı işler bu grupta yok: " + ", ".join(set(isler) - {i.get("kimlik") for i in secilen}))
+    return kayit, secilen
+
+
+def cmd_incele_birlestir(a):
+    isler = [k.strip() for k in (a.isler or "").split(",") if k.strip()]
+    if not a.grup and not isler:
+        raise Hata("--grup G ya da --isler a,b ver.")
+    kayit, secilen = _grup_bul(a.grup, isler)
+    son_an = time.monotonic() + max(0, a.bekle or 0)
+    while True:
+        durumlar = {}
+        for i in secilen:
+            if i.get("kimlik"):
+                d, meta = _is_meta(i["kimlik"])
+                durumlar[i["kimlik"]] = (d, meta, _durum_hesapla(d, meta))
+        suren = [k for k, (_, _, durum) in durumlar.items() if durum in ("calisiyor",)]
+        if not suren or time.monotonic() >= son_an:
+            break
+        time.sleep(min(BEKLE_ARALIK, max(0.0, son_an - time.monotonic())))
+    if suren:
+        veri = {"grup": kayit["grup"], "durum": "calisiyor", "bitti": False, "suren": suren,
+                "isler": [{"arac": i["arac"], "kimlik": i.get("kimlik"),
+                           "durum": durumlar[i["kimlik"]][2] if i.get("kimlik") else "hata"} for i in secilen]}
+        _bas(a, veri, f"inceleme grubu {kayit['grup']}: {len(suren)}/{len(secilen)} inceleyici sürüyor ("
+             + ", ".join(suren) + "). Bitince yinele: incele-birlestir --grup " + kayit["grup"] + " --bekle 540")
+        return 3
+    kayitlar = []
+    for i in secilen:
+        if not i.get("kimlik"):
+            kayitlar.append((i["arac"], None, Hata(i.get("hata") or "başlatılamadı"), i.get("kendi_okudu")))
+            continue
+        d, meta, _ = durumlar[i["kimlik"]]
+        kayitlar.append((i["arac"], meta, d / f"tur-{meta.get('tur')}-son.md", i.get("kendi_okudu")))
+    is_kaydi = None
+    if kayit.get("is"):
+        with contextlib.suppress(Hata):
+            is_kaydi = _is_meta(kayit["is"])
+    s = inceleme_birlestir(kayit["dizin"], kayit["temel"], kayit["dosyalar"], kayitlar,
+                           kimlik=kayit["grup"] if not isler else None, is_kaydi=is_kaydi, is_tur=kayit.get("is_tur"))
+    s["grup"] = kayit["grup"]
+    s["bitti"] = True
+    _bas(a, s, _inceleme_metni(s))
+    return 0 if all(g.get("gecerli") and g.get("cikis_kodu") == 0 for g in s["inceleyiciler"]) else 1
 
 
 def _inceleme_metni(s):
@@ -2890,9 +3185,26 @@ def cmd_incele(a):
     if not a.dizin:
         raise Hata("--dizin ya da --is ver.")
     if getattr(a, "serbest", False):
+        if getattr(a, "arka", False):
+            raise Hata("--serbest --arka ile birlikte kullanılmaz (arka plan incelemesi her zaman şemalıdır).")
         return _incele_serbest(a)
     haric = is_kaydi[1].get("arac") if is_kaydi else None
     araclar = _inceleyiciler(a.araclar, haric=haric, ayni_aile=a.ayni_aile)
+    if getattr(a, "arka", False):
+        g = inceleme_arka(a.dizin, a.temel or "HEAD", araclar, odak=a.odak, sert=a.sert,
+                          modeller=_model_haritasi(a.model), zaman_asimi=a.zaman_asimi, is_kaydi=is_kaydi)
+        onek = _komut_onek()
+        veri = {**{k: g[k] for k in ("grup", "dizin", "temel", "is")}, "durum": "calisiyor", "arka": True,
+                "isler": [i["kimlik"] for i in g["isler"] if i["kimlik"]],
+                "hatalar": [{"arac": i["arac"], "hata": i["hata"]} for i in g["isler"] if not i["kimlik"]],
+                "inceleyiciler": [i["arac"] for i in g["isler"]],
+                "birlestir": f"{onek} incele-birlestir --grup {g['grup']} --bekle {BEKLE_VARSAYILAN}"}
+        _bas(a, veri, "\n".join([
+            f"inceleme grubu: {g['grup']}  inceleyiciler: {', '.join(veri['inceleyiciler'])}  durum: calisiyor (arka planda)",
+            *[f"  {i['arac']}: " + (f"is {i['kimlik']}" if i["kimlik"] else f"HATA: {i['hata']}") for i in g["isler"]],
+            f"birleşik karar: {veri['birlestir']}",
+            "        (çıkış 0/1: bitti, karar basılır; 3: süre doldu, aynı komutu yeniden çalıştır)"]))
+        return 0
     s = inceleme_yap(a.dizin, a.temel or "HEAD", araclar, odak=a.odak, sert=a.sert, modeller=_model_haritasi(a.model),
                      zaman_asimi=a.zaman_asimi, is_kaydi=is_kaydi)
     _bas(a, s, _inceleme_metni(s))
@@ -2993,7 +3305,12 @@ def dongu_yurut(dd, v):
         _dongu_yaz(dd, v)
         return v
     try:
-        brief = Path(v["brief_yolu"]).read_text(encoding="utf-8")
+        ham = Path(v["brief_yolu"]).with_name(".brief-ham.md")
+        try:
+            brief = ham.read_text(encoding="utf-8")
+            ham.unlink()
+        except OSError:
+            brief = Path(v["brief_yolu"]).read_text(encoding="utf-8")
         ek = {"dongu": v["kimlik"]}
         isler, onceki, mesaj = [], None, None
         yazar_brief = brief + (
@@ -3151,7 +3468,12 @@ def _dongu_veri(dd, v):
 def cmd_uygula_incele(a):
     if _derinlik() >= _max_derinlik():
         raise Hata("devretme derinliği sınırı doldu: bu süreç zaten bir işçi.")
-    arac = _arac(a.arac)
+    brief = _metin_al(a.brief, "brief")
+    secim = None
+    if a.arac == "oto":
+        secim = yonlendir(rol="uygulayici", etiket=a.etiket, brief=brief)
+        print(f"secim: {secim['metin']}", file=sys.stderr)
+    arac = _arac(secim["arac"] if secim else a.arac)
     dizin = Path(a.dizin).expanduser().resolve()
     if not dizin.is_dir():
         raise Hata(f"dizin yok: {dizin}")
@@ -3160,13 +3482,13 @@ def cmd_uygula_incele(a):
     if a.max_tur < 1:
         raise Hata("--max-tur en az 1 olmalı.")
     inceleyiciler = _inceleyiciler(a.inceleyici, haric=arac, ayni_aile=a.ayni_aile, tek=True)
-    brief = _metin_al(a.brief, "brief")
     dogrula = (a.dogrula.strip() if a.dogrula is not None else _ayar_dogrula(dizin)) or None
     kimlik = _yeni_kimlik(a.etiket)
     dd = _donguler() / kimlik
     dd.mkdir(parents=True)
-    (dd / "brief.md").write_text(brief, encoding="utf-8")
-    v = {"kimlik": kimlik, "dizin": str(dizin), "arac": arac, "model": a.model, "inceleyiciler": inceleyiciler,
+    (dd / "brief.md").write_text(gizle(brief), encoding="utf-8")  # kayıt gizlenir
+    (dd / ".brief-ham.md").write_text(brief, encoding="utf-8")  # yazara giden metin; döngü okuyunca siler
+    v = {"kimlik": kimlik, "secim": (secim or {}).get("metin"), "dizin": str(dizin), "arac": arac, "model": a.model, "inceleyiciler": inceleyiciler,
          "dogrula": dogrula, "dogrula_zaman_asimi": a.dogrula_zaman_asimi, "max_tur": a.max_tur,
          "butce_usd": a.butce_usd, "max_token": a.max_token, "zaman_asimi": a.zaman_asimi, "sert": a.sert,
          "odak": a.odak, "izin": a.izin, "etiket": a.etiket, "brief_yolu": str(dd / "brief.md"),
@@ -3250,8 +3572,27 @@ def _akis_altkomutlar(alt, js):
     s = alt.choices["ayar"]
     s.add_argument("--dogrula", metavar="KOMUT",
                    help='bu deponun doğrulama komutu, ör. "python3 -m pytest -q" (deponun köküne kaydedilir; boş = kaldır)')
-    s.add_argument("--dizin", dest="ayar_dizin", metavar="D", help="--dogrula hangi depo için (varsayılan: bulunduğun klasör)")
+    s.add_argument("--dizin", dest="ayar_dizin", metavar="D",
+                   help="--dogrula / --kurulum hangi depo için (varsayılan: bulunduğun klasör)")
+    s.add_argument("--kurulum", metavar="KOMUT",
+                   help='yeni worktree\'de işçiden önce çalışacak komut, ör. "npm ci" (deponun köküne; boş = kaldır)')
+    s.add_argument("--kurulum-zaman-asimi", type=int, metavar="SN", help=f"kurulum zaman aşımı (varsayılan {KURULUM_ZAMAN})")
+    s.add_argument("--kural", nargs="*", metavar="KURAL",
+                   help="--arac oto yönlendirme kuralları, sırayla (ilk eşleşen): 'KOSUL[,KOSUL]:ARAC[|ARAC]', ör. "
+                        "'rol=inceleyici:claude' 'dosya=*.tsx:agy' 'uzunluk>20000:claude|codex'; boş = temizle")
+    s.add_argument("--kural-dosyasi", metavar="F", help='JSON: {"kurallar": ["rol=testci:claude", ...], "sira": [...]}')
+    s.add_argument("--sira", metavar="A,B,C", help="kural tutmazsa varsayılan işçi sırası (varsayılan codex,claude,agy)")
+    s.add_argument("--bekleme-temizle", nargs="*", metavar="ARAC",
+                   help="kota/giriş beklemesini sil (işçi adı yoksa hepsi)")
     s.set_defaults(f=cmd_ayar_akis)
+
+    s = js(alt.add_parser("yonlendir", help="--arac oto hangi işçiyi seçerdi, neden (kuru çalıştırma)"))
+    s.add_argument("--rol", choices=tuple(ROLLER), default="uygulayici")
+    s.add_argument("--etiket")
+    s.add_argument("--kip", choices=KIPLER, default="workspace-write")
+    s.add_argument("--brief", help="brief dosyası (dosya= ve uzunluk koşulları için); verilmezse stdin (boş olabilir)")
+    s.add_argument("--haric", metavar="A,B", help="seçilmeyecek işçiler (ör. işi yapan aile)")
+    s.set_defaults(f=cmd_yonlendir)
 
     def dogrula_secenekleri(s, ad="--dogrula"):
         s.add_argument(ad, metavar="KOMUT", help='işçi bitince betiğin işin klasöründe çalıştıracağı komut ("" = kapalı; '
@@ -3264,6 +3605,15 @@ def _akis_altkomutlar(alt, js):
     s.add_argument("--sert", action="store_true", help="şüpheci, saldırgan inceleme tutumu")
     s.add_argument("--ayni-aile", action="store_true", help="--is ile işi yapan işçi de incelesin (önerilmez)")
     s.add_argument("--serbest", action="store_true", help="eski biçim: şemasız serbest metin raporlar")
+    s.add_argument("--arka", action="store_true",
+                   help="inceleyicileri arka planda başlat, grup kimliğini yazıp dön; sonra incele-birlestir --grup G")
+
+    s = js(alt.add_parser("incele-birlestir", help="arka plan incelemesinin (incele --arka) birleşik kararı"))
+    s.add_argument("--grup", help="inceleme grubu (incele --arka verir)")
+    s.add_argument("--isler", help="virgülle iş kimlikleri (aynı gruptan; yalnız bunlar birleştirilir)")
+    s.add_argument("--bekle", type=int, default=0, metavar="SN",
+                   help="inceleyiciler bitene kadar en çok SN bekle (çıkış 3: hâlâ sürüyor)")
+    s.set_defaults(f=cmd_incele_birlestir)
 
     s = alt.choices["al"]
     s.add_argument("--kapi", action="store_true",
@@ -3279,7 +3629,7 @@ def _akis_altkomutlar(alt, js):
     s = js(alt.add_parser("uygula-incele",
                           help="yaz (worktree) -> doğrula -> başka aileye incelet -> aynı oturuma düzelttir; al yapmaz"))
     s.add_argument("--dizin", required=True, help="proje klasörü (git deposu)")
-    s.add_argument("--arac", choices=ARACLAR, help="yazan işçi")
+    s.add_argument("--arac", choices=(*ARACLAR, "oto"), help="yazan işçi (oto: yönlendirme kuralları)")
     s.add_argument("--model", help="yazan işçinin modeli")
     s.add_argument("--inceleyici", help="virgülle; varsayılan: yazardan farklı ilk kurulu işçi")
     s.add_argument("--brief", help="brief dosyası; verilmezse stdin")
@@ -3305,6 +3655,651 @@ def _akis_altkomutlar(alt, js):
     s = alt.add_parser("_dongu_kosucu")
     s.add_argument("--dongu", required=True)
     s.set_defaults(f=cmd_dongu_kosucu)
+
+
+# ---------------------------------------------------------------- 2.0: gizleme, hata türü, yedek, yönlendirme, worktree kurulumu
+# Bu bölümdeki her şey yöneticinin tarafındadır: işçiye giden metin değişmez (gizleme yalnız diske yazılan
+# kayıtlara uygulanır), karar model çağırmadan, gözlenebilir bilgiyle verilir (yönlendirme kuralları, işçinin
+# kendi hata metni), hiçbir şey kendiliğinden `al` yapmaz.
+
+GIZLI = "[GIZLENDI]"
+_GIZLI_DEGER = r"(?![\$<*{%(\[])[^\s\"'\\&,;]{4,}"
+GIZLEME_KALIPLARI = (
+    # PEM özel anahtar: BEGIN..END (JSON günlüğünde satır sonları \n kaçışıdır); END yoksa başlık ve gövde.
+    (re.compile(r"-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----(?:[A-Za-z0-9+/=\s]|\\[nr])*?-----END \1PRIVATE KEY-----"),
+     "-----BEGIN PRIVATE KEY----- " + GIZLI + " -----END PRIVATE KEY-----"),
+    (re.compile(r"-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----(?:[A-Za-z0-9+/=\s]|\\[nr])*"),
+     "-----BEGIN PRIVATE KEY----- " + GIZLI),
+    (re.compile(r"\bsk-(?:ant-|proj-|svcacct-)?[A-Za-z0-9_-]{20,}"), GIZLI),        # OpenAI / Anthropic
+    (re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"), GIZLI),  # GitHub
+    (re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"), GIZLI),                              # GitLab
+    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), GIZLI),                           # AWS erişim anahtarı
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), GIZLI),                          # Slack
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}"), GIZLI),                                 # Google API
+    (re.compile(r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?\s*(?:bearer|basic|token)\s+)[A-Za-z0-9._~+/=-]{8,}"),
+     r"\1" + GIZLI),
+    (re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{20,}"), r"\1" + GIZLI),
+    (re.compile(r"(?i)((?<![A-Za-z0-9])(?:password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?token)"
+                r"[\"']?\s*[=:]\s*[\"']?)" + _GIZLI_DEGER), r"\1" + GIZLI),
+)
+
+
+def gizle(metin):
+    """Diske yazılan kayıtlarda bilinen gizli bilgi biçimlerini [GIZLENDI] yapar (temkinli: yalnız belirgin
+    jeton biçimleri ve parola=... gibi atamalar). İşçiye giden metne asla uygulanmaz. Değer tırnak ve ters
+    bölüye geçmez: JSON satırı JSON olarak kalır."""
+    if not metin or not isinstance(metin, str):
+        return metin
+    for kalip, yerine in GIZLEME_KALIPLARI:
+        metin = kalip.sub(yerine, metin)
+    return metin
+
+
+def _gizle_dosya(yol):
+    """Diskteki bir kaydı yerinde gizler (codex son mesajı kendisi yazar; doğrulama çıktısı)."""
+    try:
+        eski = Path(yol).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    yeni = gizle(eski)
+    if yeni != eski:
+        with contextlib.suppress(OSError):
+            Path(yol).write_text(yeni, encoding="utf-8")
+
+
+def _gizle_json(deger):
+    if deger is None:
+        return None
+    try:
+        return json.loads(gizle(json.dumps(deger, ensure_ascii=False)))
+    except ValueError:
+        return deger
+
+
+# ---- hata türü: kota | giris | ag | diger (işçinin kendi hata metninden; model çağrısı yok)
+
+HATA_KALIPLARI = (
+    ("kota", re.compile(r"(?:usage|session|weekly|daily|hourly|5-hour|five[_ -]hour|seven[_ -]day) limit|"
+                        r"rate[ _-]?limit|too many requests|(?:status|http|code|error)[ :=]*429|quota|"
+                        r"resource[_ ]exhausted|insufficient[_ ]quota|credits? (?:depleted|exhausted)|out of credits|"
+                        r"hit your (?:usage )?limit|kota", re.I)),
+    ("giris", re.compile(r"not logged in|log ?in required|please (?:run )?/?login|run `?codex login|"
+                         r"\bunauthori[sz]ed\b|(?:status|http|code|error)[ :=]*401|unauthenticated|invalid api key|invalid x-api-key|"
+                         r"authentication[_ ](?:failed|error|required)|auth(?:entication)? (?:token )?expired|"
+                         r"token (?:has )?expired|refresh token|not signed in|sign[ -]?in (?:required|again)|"
+                         r"oturum aç", re.I)),
+    ("ag", re.compile(r"econnrefused|econnreset|enotfound|etimedout|eai_again|getaddrinfo|network (?:error|is "
+                      r"unreachable)|connection (?:refused|reset|error|closed)|could not resolve|stream disconnected|"
+                      r"tls handshake|socket hang up|dns (?:error|lookup)", re.I)),
+)
+BEKLEME_VARSAYILAN = 30 * 60  # sn: sıfırlanma zamanı bilinmeyen tükenmiş işçinin bekleme süresi
+YEDEK_TURLERI = ("kota", "giris")
+
+
+def _hata_metinleri(durum):
+    parcalar = [durum.get("hata"), durum.get("hata_metni"), *(durum.get("hata_ipuclari") or []),
+                *(durum.get("ham") or [])[-20:]]
+    return "\n".join(str(p) for p in parcalar if p)
+
+
+def hata_turu(meta, durum):
+    """Başarısız tur için kota|giris|ag|diger; başarılı tur için None. claude'un `rejected` limit olayı
+    doğrudan kotadır; codex'in rollout'unda sınıra ulaşıldıysa (rate_limit_reached_type) da öyle."""
+    if meta.get("son_cikis_kodu") == 0 and meta.get("durum") == "bitti":
+        return None
+    if meta.get("durum") in ("iptal", "zaman_asimi"):
+        return "diger"
+    limit = durum.get("claude_limit") if isinstance(durum.get("claude_limit"), dict) else {}
+    if str(limit.get("status") or "").lower() == "rejected":
+        return "kota"
+    metin = _hata_metinleri(durum)
+    for ad, kalip in HATA_KALIPLARI:
+        if kalip.search(metin):
+            return ad
+    return "diger"
+
+
+def _gelecek(unix, simdi=None):
+    try:
+        unix = float(unix)
+    except (TypeError, ValueError):
+        return None
+    if unix > 1e12:  # milisaniye
+        unix /= 1000
+    simdi = simdi or time.time()
+    return unix if simdi < unix < simdi + 8 * 86400 else None
+
+
+def _sifirlanma(arac, meta, durum):
+    """(unix, kaynak): tükenen işçinin ne zaman yeniden denenebileceği. Bilinmiyorsa 30 dk."""
+    adaylar = []
+    if arac == "claude":
+        bilgi = durum.get("claude_limit") if isinstance(durum.get("claude_limit"), dict) else {}
+        pencereler = bilgi.get("unifiedWindows") if isinstance(bilgi.get("unifiedWindows"), dict) else {}
+        for p in [bilgi, *pencereler.values()]:
+            if isinstance(p, dict) and str(p.get("status") or "").lower() == "rejected":
+                adaylar.append((_gelecek(p.get("resetsAt")), "claude rate_limit_event resetsAt"))
+    elif arac == "codex":
+        limit = _codex_limit(durum.get("oturum") or meta.get("oturum_id")) or {}
+        for ad in ("primary", "secondary"):
+            p = limit.get(ad)
+            if isinstance(p, dict) and (p.get("used_percent") or 0) >= 100:
+                adaylar.append((_gelecek(p.get("resets_at")), f"codex rate_limits.{ad}.resets_at"))
+    # Metindeki zaman damgası: claude "usage limit reached|1797198000", codex "resets_at": ...
+    for eslesme in re.finditer(r"(?:limit reached\|(\d{10,13})|resets?_?at\D{0,4}(\d{10,13}))", _hata_metinleri(durum), re.I):
+        adaylar.append((_gelecek(eslesme.group(1) or eslesme.group(2)), "hata metnindeki sıfırlanma zamanı"))
+    adaylar = [(z, k) for z, k in adaylar if z]
+    if adaylar:
+        return max(adaylar)
+    return time.time() + BEKLEME_VARSAYILAN, f"bilinmiyor: {BEKLEME_VARSAYILAN // 60} dk varsayıldı"
+
+
+def _limitler_oku():
+    v = _json_oku(KOK / "limitler.json")
+    return v if isinstance(v, dict) else {}
+
+
+def bekleme_kaydet(arac, bitis, neden, kaynak, kimlik):
+    """Tükenen (ya da girişi düşen) işçiyi limitler.json'da `bekleme` altında sıfırlanma zamanına kadar
+    hatırlar; `--yedek` ve `--arac oto` onu atlar. `ayar --bekleme-temizle` siler."""
+    yol = KOK / "limitler.json"
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    with _kilit(yol):
+        limitler = _limitler_oku()
+        tablo = limitler.get("bekleme") if isinstance(limitler.get("bekleme"), dict) else {}
+        tablo[arac] = {"bitis": round(bitis, 1), "bitis_zamani": _dt.datetime.fromtimestamp(bitis).astimezone()
+                       .isoformat(timespec="seconds"), "neden": neden, "kaynak": kaynak, "is": kimlik, "ts": _simdi()}
+        limitler["bekleme"] = tablo
+        _atomik_yaz(yol, json.dumps(limitler, ensure_ascii=False, indent=2))
+
+
+def bekleme(arac, simdi=None):
+    """Süresi dolmamış bekleme kaydı ya da None."""
+    kayit = (_limitler_oku().get("bekleme") or {}).get(arac)
+    if isinstance(kayit, dict) and (kayit.get("bitis") or 0) > (simdi or time.time()):
+        return kayit
+    return None
+
+
+def _bekleme_metni(kayit):
+    try:
+        saat = _dt.datetime.fromtimestamp(float(kayit["bitis"])).strftime("%d.%m %H:%M")
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        saat = "?"
+    return f"{kayit.get('neden')}, {saat}'e kadar bekliyor ({kayit.get('kaynak')})"
+
+
+def _is_yapilmadi(meta):
+    """İşçi dosyalara dokunmadı mı? Yedek yalnız o zaman çalışır (yarım iş üzerine ikinci işçi yazmasın)."""
+    if meta.get("kip") == "read-only":
+        return True
+    simdi = _git(meta["dizin"], "status", "--porcelain")
+    if simdi is None:
+        return False  # git yok: değişiklik bilinemez, temkinli taraf
+    return simdi == (meta.get("git_durum_once") or "")
+
+
+def _izin_cevir(izinler, hedef):
+    """Kullanıcının verdiği dar komut izinlerini yedek işçinin biçimine çevirir."""
+    sonuc = []
+    for i in izinler or []:
+        m = re.fullmatch(r"Bash\((.+?)(?::\*)?\)", i)
+        ic = m.group(1) if m else (re.fullmatch(r"command\((.+)\)", i) or [None, i])[1]
+        if hedef == "claude":
+            sonuc.append(i if i.startswith("Bash(") else f"Bash({ic}:*)")
+        elif hedef == "agy":
+            sonuc.append(f"command({ic})")
+    return sonuc or None
+
+
+def _yedek_sec(meta, yedekler):
+    """Sıradaki kullanılabilir yedek işçi: (arac | None, [atlanan nedenleri])."""
+    atlanan = []
+    for aday in yedekler:
+        if aday == meta.get("arac") or aday in (meta.get("zincir") or [])[:-1] or aday in _zincir():
+            atlanan.append(f"{aday}: zincirde")
+        elif not _kurulu(aday):
+            atlanan.append(f"{aday}: kurulu değil")
+        elif bekleme(aday):
+            atlanan.append(f"{aday}: {_bekleme_metni(bekleme(aday))}")
+        else:
+            return aday, atlanan
+    return None, atlanan
+
+
+def yedege_gec(d, meta, istek):
+    """İlk turu kota/giriş hatasıyla, iş yapmadan biten işi sıradaki yedek işçide aynı brief'le yeniden başlatır
+    (yeni iş, meta'da bağlı: yedek_is / yedek_of). Başlatılan işin meta'sını döndürür ya da None."""
+    if meta.get("tur") != 1 or not meta.get("yedekler") or meta.get("hata_turu") not in YEDEK_TURLERI or istek is None:
+        return None
+    if not _is_yapilmadi(meta):
+        meta["yedek_atlandi"] = "işçi çalışma klasörünü değiştirmiş: yarım iş üzerine yedek çalıştırılmadı"
+        return None
+    aday, atlanan = _yedek_sec(meta, meta["yedekler"])
+    if atlanan:
+        meta["yedek_atlanan"] = atlanan
+    if not aday:
+        meta["yedek_atlandi"] = "kullanılabilir yedek işçi yok (" + "; ".join(atlanan) + ")"
+        return None
+    s = meta.get("baslat_secenekleri") or {}
+    kalan = [y for y in meta["yedekler"] if y != aday and y != meta.get("arac")]
+    sinir = dict(s.get("sinir") or {})
+    sinir["izin"] = _izin_cevir(sinir.get("izin"), aday)
+    print(f"[{meta['kimlik']}] YEDEK: {meta['arac']} {meta['hata_turu']} hatasıyla iş yapmadan bitti; aynı iş "
+          f"{aday} ile yeniden başlatılıyor.", file=sys.stderr)
+    try:
+        yeni, _ = is_baslat(aday, meta.get("ana_dizin") or meta["dizin"], istek, kip=meta.get("kip"),
+                            rol=meta.get("rol"), etiket=s.get("etiket"), worktree=meta.get("worktree"),
+                            zaman_asimi=s.get("zaman_asimi"), ham=s.get("ham"), sema=meta.get("sema"),
+                            sinir={k: v for k, v in sinir.items() if v} or None, arka=bool(meta.get("arka")),
+                            beyin=s.get("beyin"), dogrula=meta.get("dogrula_komut") or "",
+                            dogrula_zaman_asimi=meta.get("dogrula_zaman_asimi"), yedek=kalan,
+                            ek_meta={"yedek_of": meta["kimlik"]})
+    except Hata as e:
+        meta["yedek_atlandi"] = f"yedek {aday} başlatılamadı: {e}"
+        return None
+    meta["yedek_is"] = yeni["kimlik"]
+    meta["yedek_arac"] = aday
+    return yeni
+
+
+def yedek_zinciri(meta):
+    """İlk işten son yedeğe: [(d, meta)]."""
+    zincir = [(ISLER / meta["kimlik"], meta)]
+    gorulen = {meta["kimlik"]}
+    while zincir[-1][1].get("yedek_is") and zincir[-1][1]["yedek_is"] not in gorulen:
+        try:
+            zincir.append(_is_meta(zincir[-1][1]["yedek_is"]))
+        except Hata:
+            break
+        gorulen.add(zincir[-1][1]["kimlik"])
+    return zincir
+
+
+def _zincir_veri(zincir):
+    return [{"kimlik": m["kimlik"], "arac": m.get("arac"), "durum": m.get("durum"), "hata_turu": m.get("hata_turu"),
+             "hata": m.get("hata")} for _, m in zincir]
+
+
+# ---- yönlendirme (--arac oto): ilk eşleşen kural, model çağrısı yok
+
+YONLENDIRME_SIRA = ("codex", "claude", "agy")
+KOSUL_ADLARI = ("rol", "etiket", "kip", "dosya", "uzunluk")
+
+
+def kural_coz(metin):
+    """'KOSUL[,KOSUL...]:ARAC[|ARAC]' -> {"metin", "kosullar": [(ad, işlem, değer)], "araclar"}.
+    KOSUL: rol=R, etiket=GLOB, kip=K, dosya=GLOB (brief'te geçen dosya yolu), uzunluk>N / uzunluk<N
+    (brief karakteri), * (her zaman)."""
+    metin = str(metin or "").strip()
+    sol, ayrac, sag = metin.rpartition(":")
+    if not ayrac or not sol.strip() or not sag.strip():
+        raise Hata(f"kural biçimi 'KOSUL[,KOSUL]:ARAC[|ARAC]' olmalı (ör. rol=inceleyici:claude): {metin!r}")
+    araclar = [x.strip() for x in sag.split("|") if x.strip()]
+    for x in araclar:
+        if x not in ARACLAR:
+            raise Hata(f"kuralda bilinmeyen işçi '{x}' ({metin!r}). Seçenekler: {', '.join(ARACLAR)}")
+    kosullar = []
+    for parca in (p.strip() for p in sol.split(",")):
+        if parca == "*":
+            continue
+        m = re.fullmatch(r"(\w+)\s*(=|>|<)\s*(.+)", parca)
+        if not m or m.group(1) not in KOSUL_ADLARI:
+            raise Hata(f"bilinmeyen koşul {parca!r} ({metin!r}). Koşullar: rol=, etiket=, kip=, dosya=, "
+                       "uzunluk> / uzunluk<, *")
+        ad, islem, deger = m.groups()
+        if ad == "uzunluk":
+            if islem == "=" or not deger.strip().isdigit():
+                raise Hata(f"uzunluk koşulu uzunluk>N ya da uzunluk<N olmalı: {parca!r}")
+            deger = int(deger)
+        elif islem != "=":
+            raise Hata(f"{ad} koşulu {ad}=DEGER olmalı: {parca!r}")
+        elif ad == "rol" and deger not in ROLLER:
+            raise Hata(f"bilinmeyen rol {deger!r} ({metin!r}). Seçenekler: {', '.join(ROLLER)}")
+        elif ad == "kip" and deger not in KIPLER:
+            raise Hata(f"bilinmeyen kip {deger!r} ({metin!r}).")
+        kosullar.append((ad, islem, deger))
+    return {"metin": metin, "kosullar": kosullar, "araclar": araclar}
+
+
+def _yonlendirme_ayari():
+    y = _ayar_oku().get("yonlendirme")
+    y = y if isinstance(y, dict) else {}
+    sira = [x for x in (y.get("sira") or []) if x in ARACLAR]
+    sira += [x for x in YONLENDIRME_SIRA if x not in sira]
+    return [kural_coz(k) for k in y.get("kurallar") or []], sira
+
+
+def _brief_dosyalari(brief):
+    return {y.replace("\\", "/").lstrip("./") for y in re.findall(r"[\w./\\-]*\w\.[A-Za-z0-9]{1,10}\b", brief or "")}
+
+
+def _kosul_tutar(kosul, bag):
+    import fnmatch
+    ad, islem, deger = kosul
+    if ad == "uzunluk":
+        return bag["uzunluk"] > deger if islem == ">" else bag["uzunluk"] < deger
+    if ad == "etiket":
+        return fnmatch.fnmatchcase(bag.get("etiket") or "", deger)
+    if ad == "dosya":
+        return any(fnmatch.fnmatchcase(y, deger) or fnmatch.fnmatchcase(y.rsplit("/", 1)[-1], deger)
+                   for y in bag["dosyalar"])
+    return bag.get(ad) == deger
+
+
+def yonlendir(rol="uygulayici", etiket=None, brief="", kip="workspace-write", haric=()):
+    """--arac oto: kurallar sırayla denenir, koşulları tutan ilk kuralın ilk kullanılabilir işçisi seçilir; hiçbiri
+    olmazsa varsayılan sıra. Kurulu olmayan, beklemedeki (kota), zincirdeki ve hariç tutulan işçi atlanır; brief'i
+    agy'nin komut satırı sınırını aşıyorsa agy de. Model çağrısı yoktur. {"arac", "metin", ...} döndürür."""
+    kurallar, sira = _yonlendirme_ayari()
+    bag = {"rol": rol, "etiket": etiket or "", "kip": kip, "uzunluk": len(brief or ""),
+           "dosyalar": _brief_dosyalari(brief)}
+    atlanan = {}
+
+    def uygun(arac):
+        if arac in atlanan:
+            return False
+        neden = None
+        if arac in haric:
+            neden = "hariç (işi yapan aile)"
+        elif arac in _zincir():
+            neden = "devretme zincirinde"
+        elif not _kurulu(arac):
+            neden = "kurulu değil"
+        elif bekleme(arac):
+            neden = _bekleme_metni(bekleme(arac))
+        elif arac == "agy":
+            try:
+                sinir = _istem_siniri(_bul("agy"))
+            except Hata:
+                sinir = 25_000
+            if len(brief or "") > sinir - KURAL_SINIRI - 2_000:
+                neden = "brief agy'nin komut satırı sınırını aşıyor"
+        if neden:
+            atlanan[arac] = neden
+        return neden is None
+    for i, kural in enumerate(kurallar, 1):
+        if all(_kosul_tutar(k, bag) for k in kural["kosullar"]):
+            for arac in kural["araclar"]:
+                if uygun(arac):
+                    return _secim(arac, f"kural {i}: {kural['metin']}", atlanan, i)
+    for arac in sira:
+        if uygun(arac):
+            return _secim(arac, "varsayılan sıra " + ",".join(sira), atlanan, None)
+    raise Hata("--arac oto: kullanılabilir işçi yok (" + "; ".join(f"{a}: {n}" for a, n in atlanan.items()) + ")")
+
+
+def _secim(arac, neden, atlanan, kural):
+    metin = f"{arac} ({neden})" + (" atlanan: " + "; ".join(f"{a}: {n}" for a, n in atlanan.items()) if atlanan else "")
+    return {"arac": arac, "neden": neden, "kural": kural, "atlanan": dict(atlanan), "metin": metin}
+
+
+def cmd_yonlendir(a):
+    brief = ""
+    if a.brief:
+        brief = _metin_al(a.brief, "brief")
+    elif sys.stdin is not None and not sys.stdin.isatty():
+        brief = sys.stdin.read()
+    secim = yonlendir(rol=a.rol, etiket=a.etiket, brief=brief, kip=a.kip,
+                      haric=tuple(x for x in (a.haric or "").split(",") if x))
+    kurallar, sira = _yonlendirme_ayari()
+    _bas(a, {**secim, "kurallar": [k["metin"] for k in kurallar], "sira": sira}, f"secim: {secim['metin']}")
+    return 0
+
+
+# ---- worktree hazırlığı: .worktreeinclude ve kurulum komutu
+
+KURULUM_ZAMAN = 600  # sn: kurulum komutunun varsayılan zaman aşımı
+
+
+def worktreeinclude_kopyala(ana_kok, hedef):
+    """Ana kopyadaki `.worktreeinclude` satırlarına (glob) uyan ve git'in yok saydığı dosyaları yeni worktree'ye
+    kopyalar (.env, yerel ayar ...). Yalnız yok sayılan dosyalar: izlenen dosya zaten worktree'dedir. Bağlantılar
+    ve kökün dışına çıkan yollar atlanır. Kopyalanan yolları döndürür."""
+    import fnmatch
+    import shutil
+    dosya = Path(ana_kok) / ".worktreeinclude"
+    if not dosya.is_file():
+        return []
+    kaliplar = [s.strip() for s in dosya.read_text(encoding="utf-8", errors="replace").splitlines()
+                if s.strip() and not s.lstrip().startswith("#")]
+    if not kaliplar:
+        return []
+    liste = _git(ana_kok, "ls-files", "-z", "--others", "--ignored", "--exclude-standard") or ""
+
+    def uyar(yol):
+        parcalar = yol.split("/")
+        for k in kaliplar:
+            k = k.lstrip("/")
+            if k.endswith("/"):
+                if yol.startswith(k) or f"/{k}" in f"/{yol}":
+                    return True
+            elif "/" in k:
+                if fnmatch.fnmatchcase(yol, k.replace("**/", "*").replace("/**", "/*")) or yol.startswith(k + "/"):
+                    return True
+            elif any(fnmatch.fnmatchcase(p, k) for p in parcalar):
+                return True
+        return False
+    kok = Path(ana_kok).resolve()
+    kopyalanan = []
+    for yol in (y for y in liste.split("\0") if y):
+        if not uyar(yol):
+            continue
+        kaynak = kok / yol
+        try:
+            if kaynak.is_symlink() or not kaynak.is_file() or not kaynak.resolve().is_relative_to(kok):
+                continue
+            hedef_yol = Path(hedef) / yol
+            if hedef_yol.exists():
+                continue
+            hedef_yol.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(kaynak, hedef_yol)
+            kopyalanan.append(yol)
+        except OSError:
+            continue
+    return kopyalanan
+
+
+def kabuk_kos(d, komut, cwd, cikti, zaman_asimi, ortam=None):
+    """Yöneticinin verdiği bir kabuk komutunu (doğrulama, kurulum) çalıştırır: süre sınırı, kalp atışı, `iptal`
+    bayrağı, çıktı dosyaya. (kod, zaman_asimi_oldu, iptal_edildi, sure) döndürür; çıktı dosyası gizlenir."""
+    basla = time.monotonic()
+    asim = iptal = False
+    with open(cikti, "w", encoding="utf-8", errors="replace") as f:
+        f.write(f"$ {komut}\n# dizin: {cwd}\n")
+        f.flush()
+        try:
+            p = subprocess.Popen(komut, shell=True, cwd=str(cwd), env=cocuk_ortami({"BEYIN_V3_SKIP": "1", **(ortam or {})}),
+                                 stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, **_ayri_grup())
+        except OSError as e:
+            f.write(f"başlatılamadı: {e}\n")
+            kod = 127
+        else:
+            son_kalp = 0.0
+            try:
+                while True:
+                    try:
+                        kod = p.wait(timeout=IPTAL_ARALIK)
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if (d / "iptal").exists() or time.monotonic() - basla > zaman_asimi:
+                        iptal = (d / "iptal").exists()
+                        asim = not iptal
+                        surec_oldur(p)
+                        p.wait()
+                        kod = 130 if iptal else 124
+                        break
+                    if time.monotonic() - son_kalp >= KALP_ARALIK:
+                        _kalp(d)
+                        son_kalp = time.monotonic()
+            except BaseException:
+                surec_oldur(p)
+                raise
+    if asim:
+        with open(cikti, "a", encoding="utf-8") as f:
+            f.write(f"\n# zaman aşımı ({zaman_asimi} sn): komut durduruldu\n")
+    _gizle_dosya(cikti)
+    return kod, asim, iptal, round(time.monotonic() - basla, 1)
+
+
+def _ayar_kurulum(dizin):
+    tablo = _ayar_oku().get("kurulum")
+    if not isinstance(tablo, dict) or not dizin:
+        return None
+    return tablo.get(str(_depo_koku(dizin))) or None
+
+
+def kurulum_kos(d, meta):
+    """Yeni worktree'de, işçiden önce, depo için kaydedilen kurulum komutu (`ayar --kurulum`). Başarısızsa
+    Hata: iş başlamadan hata ile kapanır (işçi çağrılmaz, kota harcanmaz)."""
+    komut = meta.get("kurulum_komut")
+    cikti = d / "kurulum.txt"
+    zaman = meta.get("kurulum_zaman_asimi") or KURULUM_ZAMAN
+    print(f"[{meta['kimlik']}] KURULUM: $ {komut}  (dizin: {meta.get('worktree_kok') or meta['dizin']})", file=sys.stderr)
+    kod, asim, iptal, sure = kabuk_kos(d, komut, meta.get("worktree_kok") or meta["dizin"], cikti, zaman,
+                                       {"ISCI_YONET_ANA_DIZIN": str(meta.get("ana_kok") or meta.get("ana_dizin") or "")})
+    meta["kurulum"] = {"komut": komut, "cikis_kodu": kod, "gecti": kod == 0, "sure": sure, "cikti_yolu": str(cikti),
+                       "zaman_asimi": asim, "iptal": iptal, "zaman": _simdi()}
+    if kod != 0:
+        kuyruk = " | ".join(s.strip() for s in _kuyruk(cikti, 5) if s.strip())
+        raise Hata(f"kurulum komutu başarısız (kod {kod}" + (", zaman aşımı" if asim else "") + f"): {komut}. "
+                   f"Son satırlar: {kuyruk[:400]}. Çıktı: {cikti}. İşçi çağrılmadı.")
+
+
+# ---- temizle --eski
+
+def eski_temizle(a):
+    gun = a.eski
+    sinir = _dt.datetime.now().astimezone() - _dt.timedelta(days=max(0, gun))
+    kaldirilan, atlanan = [], []
+    for d in sorted(ISLER.iterdir()) if ISLER.is_dir() else []:
+        meta = _json_oku(d / "meta.json")
+        if not isinstance(meta, dict) or not meta.get("worktree") or meta.get("temizlendi"):
+            continue
+        if _durum_hesapla(d, meta) not in SON_DURUMLAR:
+            continue
+        try:
+            bitis = _dt.datetime.fromisoformat(meta.get("bitis") or "")
+        except ValueError:
+            continue
+        if bitis > sinir:
+            continue
+        k = meta["kimlik"]
+        wt = meta.get("worktree_kok") or meta["dizin"]
+        ana = meta.get("ana_kok") or meta["ana_dizin"]
+        kayit = {"kimlik": k, "worktree": wt, "dal": meta.get("dal"), "dal_silindi": False, "bitis": meta.get("bitis")}
+        if Path(wt).exists():
+            kirli = _git(wt, "status", "--porcelain")
+            if kirli and not meta.get("alindi") and not a.zorla:
+                atlanan.append({**kayit, "neden": "worktree'de uygulanmamış değişiklik var (al ya da --zorla)"})
+                continue
+            r = _git(ana, "worktree", "remove", "--force", wt, ham=True)
+            if r is None or r.returncode != 0:
+                atlanan.append({**kayit, "neden": "worktree kaldırılamadı: " + ((r.stderr or "").strip() if r else "git yok")})
+                continue
+        else:
+            _git(ana, "worktree", "prune")
+        if a.dal_sil and meta.get("dal"):
+            birlesik = (_git(ana, "merge-base", "--is-ancestor", meta["dal"], "HEAD", ham=True) or
+                        subprocess.CompletedProcess([], 1)).returncode == 0
+            if birlesik or a.zorla:
+                r = _git(ana, "branch", "-D", meta["dal"], ham=True)
+                kayit["dal_silindi"] = bool(r is not None and r.returncode == 0)
+            else:
+                kayit["dal_neden"] = "dal ana kopyanın HEAD'ine birleşmemiş; silinmedi (--zorla ile silinir)"
+        meta["temizlendi"] = _simdi()
+        _meta_yaz(d, meta)
+        kaldirilan.append(kayit)
+    satirlar = [f"{gun} günden eski, bitmiş işlerin worktree'leri: {len(kaldirilan)} kaldırıldı, {len(atlanan)} atlandı."]
+    satirlar += [f"  kaldırıldı: {x['kimlik']}  {x['worktree']}" + ("  (dal silindi)" if x["dal_silindi"] else "")
+                 + (f"  ({x['dal_neden']})" if x.get("dal_neden") else "") for x in kaldirilan]
+    satirlar += [f"  atlandı: {x['kimlik']}  {x['neden']}" for x in atlanan]
+    _bas(a, {"gun": gun, "kaldirilan": kaldirilan, "atlanan": atlanan}, "\n".join(satirlar))
+    return 0
+
+
+# ---- danis tutumları ve körleme
+
+TUTUMLAR = {
+    "lehte": "Tutumun: LEHTE. Önerinin/yaklaşımın en güçlü savunmasını yap; artılarını ve nasıl işe yarayacağını kanıtla.",
+    "aleyhte": "Tutumun: ALEYHTE. Önerinin/yaklaşımın en güçlü itirazını yap; riskleri, karşı kanıtları ve "
+               "başarısız olacağı durumları bul.",
+    "tarafsiz": "Tutumun: TARAFSIZ. Seçenekleri eşit ölç; kanıtın gösterdiği yere git.",
+}
+TUTUM_KORKULUGU = ("Tutum bir bakış açısıdır, gerçeği eğmek için izin değildir: kesin bir olgu tutumunla çelişiyorsa "
+                   "açıkça söyle; öneri açıkça zararlı ya da yanlışsa tutumundan bağımsız olarak bunu belirt.")
+
+
+def tutum_metni(tutum):
+    return f"\n\n--- TUTUM ---\n{TUTUMLAR[tutum]}\n{TUTUM_KORKULUGU}\n" if tutum else ""
+
+
+def _tutumlar(metin, araclar):
+    secilen = [t.strip() for t in (metin or "").split(",") if t.strip()]
+    for t in secilen:
+        if t not in TUTUMLAR:
+            raise Hata(f"bilinmeyen tutum '{t}'. Seçenekler: {', '.join(TUTUMLAR)}")
+    if len(secilen) > len(araclar):
+        raise Hata(f"{len(secilen)} tutum verildi ama {len(araclar)} işçi var ({', '.join(araclar)}).")
+    return {arac: (secilen[i] if i < len(secilen) else None) for i, arac in enumerate(araclar)}
+
+
+def danis_kor(a, soru, araclar, modeller):
+    """Anonim danışma: tutumlar sırayla işçilere, yanıtlar karışık sırada Görüş A/B/C, anahtar en sonda.
+    --ben verildiyse yöneticinin kendi yanıtı işçiler çağrılmadan önce kaydedilir."""
+    import random
+    tutumlar = _tutumlar(a.tutum, araclar)
+    kimlik = _yeni_kimlik("danis")
+    dd = KOK / "danismalar" / kimlik
+    dd.mkdir(parents=True)
+    ben = None
+    if a.ben:
+        ben = {"metin": a.ben.strip(), "zaman": _simdi(), "yol": str(dd / "ben.md")}
+        (dd / "ben.md").write_text(gizle(ben["metin"]) + "\n", encoding="utf-8")
+    sira = list(araclar)
+    random.SystemRandom().shuffle(sira)
+    harf = {arac: "ABCDEFGH"[i] for i, arac in enumerate(sira)}
+    sonuclar = _coklu([(arac, (lambda arac=arac: is_baslat(
+        arac, a.dizin, soru + tutum_metni(tutumlar[arac]), model=modeller.get(arac), kip="read-only", rol=a.rol,
+        etiket=f"danis-{harf[arac].lower()}", zaman_asimi=a.zaman_asimi, ek_meta={"danis": kimlik})))
+        for arac in araclar])
+    gorusler, anahtar, satirlar, basarili = [], {}, [], 0
+    satirlar.append(f"DANIŞMA {kimlik}: {len(araclar)} görüş, anonim ve karışık sırada (anahtar en sonda). "
+                    "Önce görüşleri tart, sonra anahtara bak.")
+    if ben:
+        satirlar += [f"Senin görüşün (işçiler çağrılmadan önce kaydedildi, {ben['zaman']}):",
+                     *["  " + s for s in ben["metin"].splitlines()]]
+    for arac, meta, son in sorted(sonuclar, key=lambda x: harf[x[0]]):
+        h = harf[arac]
+        anahtar[h] = {"arac": arac, "tutum": tutumlar[arac], "kimlik": meta["kimlik"] if meta else None,
+                      "model": (meta or {}).get("model")}
+        satirlar.append(f"\n===== Görüş {h} =====" + (f"  (tutum: {tutumlar[arac]})" if tutumlar[arac] else ""))
+        if meta is None:
+            satirlar.append(f"HATA: {son}")
+            gorusler.append({"gorus": h, "tutum": tutumlar[arac], "kimlik": None, "hata": str(son)})
+            continue
+        basarili += meta.get("son_cikis_kodu") == 0
+        metin = _son_mesaj(son)
+        satirlar.append(f"durum: {_durum_hesapla(ISLER / meta['kimlik'], meta)}  cikis_kodu: {meta.get('son_cikis_kodu')}"
+                        + (f"  HATA: {meta['hata']}" if meta.get("hata") else ""))
+        satirlar.append(VERI_BAS.format(k=meta["kimlik"]))
+        satirlar += ["| " + s for s in ((metin or "(son mesaj yok)").splitlines() or [""])]
+        satirlar.append(VERI_SON.format(k=meta["kimlik"]))
+        gorusler.append({"gorus": h, "tutum": tutumlar[arac], "kimlik": meta["kimlik"], "durum": meta.get("durum"),
+                         "cikis_kodu": meta.get("son_cikis_kodu"), "hata": meta.get("hata"), "son_mesaj": metin,
+                         "uyari": UYARI})
+    satirlar.append(f"\n{basarili}/{len(araclar)} görüş geldi. Çoğunluk kanıt değildir.")
+    satirlar.append("ANAHTAR: " + "  ".join(f"{h} = {v['arac']}" + (f"/{v['model']}" if v.get("model") else "")
+                                            + (f" ({v['tutum']})" if v.get("tutum") else "")
+                                            for h, v in sorted(anahtar.items())))
+    kayit = {"kimlik": kimlik, "zaman": _simdi(), "dizin": str(a.dizin), "ben": ben, "anahtar": anahtar,
+             "gorusler": [{k: v for k, v in g.items() if k != "son_mesaj"} for g in gorusler]}
+    _atomik_yaz(dd / "danisma.json", json.dumps(kayit, ensure_ascii=False, indent=2))
+    _bas(a, {"danis": kimlik, "ben": ben, "gorusler": gorusler, "anahtar": anahtar, "basarili": basarili,
+             "toplam": len(araclar), "kayit": str(dd / "danisma.json"),
+             "not": "Görüşler anonimdir; anahtar ayrı. Çoğunluk kanıt değildir."}, "\n".join(satirlar))
+    return 0 if basarili == len(araclar) else 1
 
 
 # ---- MCP sunucusu (isci_mcp.py): `mcp` sunar, `mcp-kur` istemci ayarını yazdırır/yazar
@@ -3376,7 +4371,9 @@ def parser():
     s = js(alt.add_parser("calistir", help="bir işçiye iş ver"))
     ortak(s)
     arka(s)
-    s.add_argument("--arac", choices=ARACLAR)
+    s.add_argument("--arac", choices=(*ARACLAR, "oto"), help="işçi; oto: yönlendirme kuralları seçer (`yonlendir`)")
+    s.add_argument("--yedek", metavar="ARAC[,ARAC]",
+                   help="işçi kota/giriş hatasıyla iş yapmadan biterse aynı işi sırayla bunlarda yeniden başlat")
     s.add_argument("--brief", help="brief dosyası; verilmezse stdin")
     s.add_argument("--model")
     s.add_argument("--kip", choices=KIPLER, default="workspace-write")
@@ -3421,6 +4418,9 @@ def parser():
     s.add_argument("--soru", help="soru dosyası; verilmezse stdin")
     s.add_argument("--rol", choices=SALT_OKUR_ROLLER, default="arastirmaci")
     s.add_argument("--model", action="append", help="arac=model (tekrarlanabilir)")
+    s.add_argument("--tutum", metavar="T[,T]", help="işçilere sırayla tutum: lehte, aleyhte, tarafsiz (yanıtlar anonim)")
+    s.add_argument("--kor", action="store_true", help="yanıtları anonim (Görüş A/B/C) ve karışık sırada ver, anahtar sonda")
+    s.add_argument("--ben", metavar="METIN", help="kendi yanıtın: işçiler çağrılmadan önce kaydedilir (yanıtlar anonim)")
     s.set_defaults(f=cmd_danis)
 
     s = js(alt.add_parser("incele", help="farkı başka işçilere inceletir (yapılandırılmış karar, birleşik bulgular)"))
@@ -3443,9 +4443,13 @@ def parser():
     s.add_argument("--hepsi", action="store_true", help="__pycache__, node_modules gibi artıkları da al")
     s.set_defaults(f=cmd_al)
 
-    s = js(alt.add_parser("temizle", help="işin worktree'sini kaldır"))
-    s.add_argument("--is", dest="is_", required=True)
-    s.add_argument("--dal-sil", action="store_true", help="isci/<kimlik> dalını da sil")
+    s = js(alt.add_parser("temizle", help="işin worktree'sini kaldır (--eski GUN: eski bitmiş işlerinkini)"))
+    s.add_argument("--is", dest="is_")
+    s.add_argument("--dal-sil", action="store_true",
+                   help="isci/<kimlik> dalını da sil (--eski ile yalnız ana kopyanın HEAD'ine birleşmişse)")
+    s.add_argument("--eski", type=int, metavar="GUN", help="GUN günden önce bitmiş işlerin worktree'lerini kaldır")
+    s.add_argument("--zorla", action="store_true",
+                   help="--eski: uygulanmamış değişikliği olan worktree'yi ve birleşmemiş dalı da sil")
     s.set_defaults(f=cmd_temizle)
 
     s = js(alt.add_parser("liste", help="kayıtlı işler"))
