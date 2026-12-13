@@ -93,6 +93,13 @@ ZAMAN_PAYI = 60  # işçinin kendi zaman aşımından sonra süreci öldürmeden
 # `al` bunları yamaya katmaz: test/derleme çalıştıran işçinin bıraktığı artıklar.
 ARTIK_KALIPLARI = ("**/__pycache__/**", "**/*.pyc", "**/.pytest_cache/**", "**/.mypy_cache/**",
                    "**/.ruff_cache/**", "**/node_modules/**", "**/.DS_Store", "**/Thumbs.db")
+
+
+def _artik_disla():
+    """git pathspec: `al`'ın yamaya katmadığı artıklar incelemeye de gitmez (inceleyici onları bulgu sanmasın)."""
+    return [f":(exclude,glob){k}" for k in ARTIK_KALIPLARI]
+
+
 FARK_SINIRI = 80_000  # incele: işçiye gönderilen fark metninin üst sınırı (karakter)
 # İş durumu (meta.json "durum"). "oldu" kayıtta durmaz: kalp atışı eskimiş "calisiyor" böyle gösterilir.
 SON_DURUMLAR = ("bitti", "hata", "zaman_asimi", "iptal")
@@ -1272,7 +1279,7 @@ def _fark_metni(dizin, temel, kes=True):
     if r is None or r.returncode != 0:
         raise Hata("fark alınamadı: " + ((r.stderr or "").strip() if r else "git yok"))
     parcalar = [r.stdout]
-    yeni = _git(dizin, "ls-files", "-z", "--others", "--exclude-standard") or ""
+    yeni = _git(dizin, "ls-files", "-z", "--others", "--exclude-standard", "--", ".", *_artik_disla()) or ""
     for yol in [y for y in yeni.split("\0") if y]:
         try:
             icerik = (Path(dizin) / yol).read_text(encoding="utf-8")
@@ -2806,7 +2813,7 @@ def _fark_dosyalari(dizin, temel):
     """Farktaki dosyalar (depo köküne göre): izlenen değişenler ve yeni (izlenmeyen) dosyalar."""
     kok = _depo_koku(dizin)
     degisen = _git(kok, "diff", "--name-only", temel) or ""
-    yeni = _git(kok, "ls-files", "-z", "--others", "--exclude-standard") or ""
+    yeni = _git(kok, "ls-files", "-z", "--others", "--exclude-standard", "--", ".", *_artik_disla()) or ""
     return list(dict.fromkeys([y for y in degisen.splitlines() if y] + [y for y in yeni.split("\0") if y]))
 
 

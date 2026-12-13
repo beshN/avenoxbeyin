@@ -207,6 +207,15 @@ class InceleTest(AkisBase):
         (self.proj / "a.txt").write_text("a\nb\nc\nDEGISTI\n", encoding="utf-8")
         (self.proj / "yeni.py").write_text("print('YENI')\n", encoding="utf-8")
 
+    def test_build_junk_is_not_part_of_the_reviewed_diff(self):
+        # Canlı denemede inceleyiciler __pycache__'i bulgu yazdı; `al` onu almadığı için incelemeye de girmez.
+        self.degistir()
+        (self.proj / "__pycache__").mkdir()
+        (self.proj / "__pycache__" / "yeni.cpython-313.pyc").write_bytes(b"\x00pyc")
+        dosyalar = iy._fark_dosyalari(self.proj, "HEAD")
+        self.assertEqual(sorted(dosyalar), ["a.txt", "yeni.py"])
+        self.assertNotIn("__pycache__", iy._fark_metni(self.proj, "HEAD"))
+
     def test_findings_are_merged_deduped_and_filtered_to_the_diff(self):
         self.degistir()
         self.inceleme({
