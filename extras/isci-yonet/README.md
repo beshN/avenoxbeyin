@@ -154,7 +154,10 @@ mesajı, `meta.json` (işçi, model, kip, rol, durum, oturum kimliği, çıkış
   `gemini-4-neon-high`): worktree'de düzeltme ve izinli `python3` ile doğrulama, devam turu (oturum
   hatırladı), `al`, `temizle`, salt-okur `incele` ve claude + codex + agy ile aynı anda `danis` (3/3)
   çalıştı. İlk agy denemeleri izinsiz `ls`/`git status` yüzünden boş raporla bitmişti; komut
-  izinleri ve hata sayma bu denemelerden çıktı.
+  izinleri ve hata sayma bu denemelerden çıktı. Arka plan (Linux, Aralık 2026): `calistir --arka` claude ve
+  codex işçisiyle 0,1 sn içinde döndü; `durum` ve `bekle` özeti verdi. claude turunun token'ları,
+  liste fiyatı tahmini ve `rate_limit_event`'i, codex turunun token'ları ve rollout dosyasından 5 saatlik
+  ve haftalık kota yüzdesi kaydedildi.
 - Testler (`tests/v3_extras_isci_yonet_test.py`) üç CLI'ı
   taklit eden bir betikle bayrakları, oturum devamını, hataları, zaman aşımını, worktree akışını,
   paralel işleri ve döngü korumasını sınar. Bayraklar Claude Code 2.1, Codex CLI 0.177 ve
