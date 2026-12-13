@@ -32,7 +32,7 @@ varsayılan olarak işçinin yeniden devretmesini ve aynı işçinin zincirde ik
    Eksik aracın kurulum satırını kullanıcıya söyle; giriş işini kullanıcı kendisi yapar.
 2. Model adlarını kullanıcıdan al ve kaydet (adlar aracın kendi listesindeki gibi):
    ```sh
-   python3 <paket>/isci_yonet.py ayar --arac codex --model astra --varsayilan
+   python3 <paket>/isci_yonet.py ayar --arac codex --model gpt-6.3-astra --varsayilan
    python3 <paket>/isci_yonet.py ayar --arac agy --model <gemini-model-adi>
    python3 <paket>/isci_yonet.py ayar --arac claude --model opus
    ```

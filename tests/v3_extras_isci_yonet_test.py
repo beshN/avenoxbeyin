@@ -234,6 +234,11 @@ class CalistirTest(Base):
         self.assertIn("--etiket", err)
 
 
+class KontrolTest(Base):
+    def test_codex_model_catalog_lists_only_selectable_models(self):
+        self.assertEqual(iy._codex_modelleri(iy._bul("codex")), "gpt-6.3-astra")
+
+
 class GuardTest(Base):
     def test_child_env_carries_depth_chain_and_drops_nested_claude_marker(self):
         self.cli("calistir", "--arac", "claude", "--dizin", str(self.proj), stdin="x\n")

@@ -677,8 +677,25 @@ def cmd_kontrol(a):
             except (OSError, subprocess.TimeoutExpired) as e:
                 cikti = f"hata: {e}"
             print(f"  {arac} {' '.join(args)}: " + cikti.replace("\n", "\n    "))
+        if onek and arac == "codex":
+            print("  codex modelleri: " + (_codex_modelleri(onek) or "(listelenemedi)"))
     print(f"\nkayit_dizini: {ISLER}")
     return 0
+
+
+def _codex_modelleri(onek):
+    """`codex debug models` kataloğundan seçilebilir model adları (ör. gpt-6.3-astra)."""
+    try:
+        r = subprocess.run([*onek, "debug", "models"], stdin=subprocess.DEVNULL, capture_output=True,
+                           env=cocuk_ortami(), text=True, encoding="utf-8", errors="replace", timeout=60)
+        veri = json.loads(r.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return ""
+    if isinstance(veri, dict):
+        veri = veri.get("models") or veri.get("data") or []
+    adlar = [m.get("slug") or m.get("id") for m in veri if isinstance(m, dict)
+             and m.get("visibility", "list") == "list" and (m.get("slug") or m.get("id"))]
+    return ", ".join(adlar)
 
 
 def cmd_calistir(a):

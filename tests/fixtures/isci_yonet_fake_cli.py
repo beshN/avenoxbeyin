@@ -13,6 +13,10 @@ import sys
 import time
 
 arac, args = sys.argv[1], sys.argv[2:]
+if arac == "codex" and args[:2] == ["debug", "models"]:
+    print(json.dumps({"models": [{"slug": "gpt-6.3-astra", "visibility": "list"},
+                                 {"slug": "gizli-model", "visibility": "hide"}]}))
+    sys.exit(0)
 mod = os.environ.get("FAKE_MOD", "")
 girdi = "" if arac == "agy" else sys.stdin.read()
 istem = args[args.index("-p") + 1] if arac == "agy" and "-p" in args else girdi

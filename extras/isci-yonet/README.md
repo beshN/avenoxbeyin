@@ -56,9 +56,11 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
    ```text
    python3 beyin.py skill-import --source /yol/avenoxbeyin/extras/isci-yonet
    ```
-3. Modelleri bir kez ayarla (aracın kendi listesindeki tam adlarla; agy için `agy models`):
+3. Modelleri bir kez ayarla. Adlar aracın kendi listesindeki tam adlardır: `kontrol` Codex'in
+   seçilebilir modellerini (ör. `gpt-6.3-astra`) ve agy'nin `agy models` listesini gösterir. Codex
+   ChatGPT hesabıyla girişte aboneliğinin kendi kullanım limitini kullanır; API anahtarı gerekmez.
    ```text
-   python3 .agents/skills/isci-yonet/isci_yonet.py ayar --arac codex --model astra --varsayilan
+   python3 .agents/skills/isci-yonet/isci_yonet.py ayar --arac codex --model gpt-6.3-astra --varsayilan
    python3 .agents/skills/isci-yonet/isci_yonet.py ayar --arac agy --model <gemini-model-adi>
    python3 .agents/skills/isci-yonet/isci_yonet.py kontrol
    ```
@@ -107,7 +109,10 @@ mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu
   verilmediğini, bunun için Gemini API anahtarı ya da Gemini Enterprise önerildiğini söylüyor
   (resmi personel işareti yok). agy'yi işçi yapmadan önce güncel koşulları kendin oku:
   https://antigravity.google/terms
-- Gerçek hesaplarla canlı denenmedi. Testler (`tests/v3_extras_isci_yonet_test.py`) üç CLI'ı
+- Canlı denemeler (Aralık 2026): Claude Code 2.1 (`claude` işçisi: soru, devam turu, worktree'de
+  düzeltme ve `al`) ve Codex CLI 0.177 ChatGPT girişiyle `gpt-6.3-astra` (worktree'de düzeltme,
+  işçinin kendi testi, devam turu, `al`, `temizle`) uçtan uca çalıştı. agy canlı denenmedi.
+- Testler (`tests/v3_extras_isci_yonet_test.py`) üç CLI'ı
   taklit eden bir betikle bayrakları, oturum devamını, hataları, zaman aşımını, worktree akışını,
   paralel işleri ve döngü korumasını sınar. Bayraklar Claude Code 2.1, Codex CLI 0.177 ve
   Antigravity belgelerine göredir; agy'nin `--mode` değerleri sürüme göre değişebilir
