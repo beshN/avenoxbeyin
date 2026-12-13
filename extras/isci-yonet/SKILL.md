@@ -27,7 +27,8 @@ yinele. Yoksa aşağıdaki CLI komutları. Kurulum kullanıcının işidir: `mcp
    girişini kullanıcıya söyle; girişi kullanıcı yapar.
 2. Model adlarını kullanıcıdan al: `ayar --arac codex --model <ad> --varsayilan`, `ayar --arac agy
    --model <ad>`, `ayar --arac claude --model <ad>` (adlar aracın kendi listesindeki gibi).
-3. Depo için bir kez: `ayar --dogrula "python3 -m pytest -q" --dizin <proje>`; worktree bağımlılık
+3. Depo için bir kez: `ayar --dogrula "python3 -m pytest -q" --dizin <proje>` (kapı işçinin kodunu
+   kullanıcının yetkileriyle, süzülmüş ortamla çalıştırır; kullanıcıya söyle); worktree bağımlılık
    istiyorsa `ayar --kurulum "npm ci" --dizin <proje>`; `.env` gibi yok sayılan dosyalar gerekiyorsa
    kullanıcıdan deponun köküne `.worktreeinclude` yazmasını iste.
 
@@ -89,8 +90,10 @@ kotasını harcar: `danis` ve `incele` işçi sayısı kadar çağrı yapar.
 8. **İkinci göz (önemli işlerde).** `incele --is K [--araclar agy,claude] [--odak "..."] [--sert]`:
    şemalı karar (`onay`/`degisiklik_gerekli`/`engel`), birleşik bulgular, farkta olmayanlar düşülür.
    Bulguları kendin değerlendir; çoğunluk kanıt değildir.
-9. **Uygula.** `al --is K --kapi` (commit atmaz; son doğrulama geçmediyse ya da başka aile
-   incelemediyse reddeder), sonra `temizle --is K --dal-sil`. Beğenmediysen `temizle` + `reddet`.
+9. **Uygula.** `al --is K --kapi` (commit atmaz; son doğrulama geçmediyse, başka aile incelemediyse,
+   son inceleme `engel`/`degisiklik_gerekli` ya da `kritik`/`onemli` bulgulu ise reddeder; çakışmada
+   ana klasöre hiçbir şey yazmaz, `--uc-yollu` bilerek işaretli uygular), sonra
+   `temizle --is K --dal-sil`. Beğenmediysen `temizle` + `reddet`.
 10. **Beyin'e kaydet.** Makbuzu sen yazarsın, işçi yazmaz:
     ```sh
     python3 <paket>/isci_yonet.py kabul --is K --kanit "python3 -m pytest -q: 12 geçti" --not "açık: ..."

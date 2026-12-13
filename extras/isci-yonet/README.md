@@ -80,6 +80,7 @@ Her komut `--json` alır (ana komutta ya da alt komutta). Ayrıntı: `isci_yonet
 | --- | --- |
 | `ayar [--arac A --model M] [--varsayilan] [--max-derinlik N] [--claude-izin K...] [--agy-izin K...] [--kasa YOL] [--kurallar acik\|kapali]` | Model, varsayılan işçi, devretme sınırı, claude/agy komut izinleri, Beyin kasası |
 | `ayar --dogrula KOMUT --dizin D` / `ayar --kurulum KOMUT --dizin D [--kurulum-zaman-asimi SN]` | Depo için doğrulama komutu / yeni worktree'de işçiden önce çalışacak kurulum komutu (boş = kaldır) |
+| `ayar --dogrula-ortam AD...` / `ayar --dogrula-kum codex\|yok` | Doğrulama kapısına geçecek ek ortam değişkenleri (sır biçimli adlar reddedilir) / kapıyı codex sandbox'ında çalıştır |
 | `ayar --kural K... [--sira a,b,c]`, `ayar --kural-dosyasi F`, `ayar --bekleme-temizle [A...]` | `--arac oto` kuralları ve varsayılan sıra / kota-giriş beklemesini sil |
 | `kontrol` | CLI'lar, sürümler, Codex girişi, agy modelleri |
 | `calistir --dizin D [--arac A\|oto] [--rol R] [--kip K] [--worktree] [--sema F] [--izin K] [--dogrula KOMUT] [--yedek b,c] [--arka] [--gorev ID]` | Bir işçiye iş ver (brief stdin'den) |
@@ -94,7 +95,7 @@ Her komut `--json` alır (ana komutta ya da alt komutta). Ayrıntı: `isci_yonet
 | `uygula-incele --dizin D --arac A\|oto [--inceleyici b,c\|oto] [--dogrula KOMUT] [--max-tur 3] [--butce-usd X] [--max-token N] [--sert] [--arka]` | Yaz → doğrula → incele → aynı oturuma düzelt; `al` yapmaz |
 | `dongu [--id L] [--bekle SN] [--iptal]` | Döngüleri listele, durumunu göster, bekle, durdur |
 | `paralel --dizin D --plan plan.json` | Plandaki işleri paralel, yazanlar ayrı worktree'de |
-| `al --is K [--kapi] [--zorla] [--onizle] [--hepsi]` | Worktree işini ana klasöre uygula (commit atmaz) |
+| `al --is K [--kapi] [--zorla] [--onizle] [--hepsi] [--uc-yollu]` | Worktree işini ana klasöre uygula (commit atmaz; çakışmada hiçbir şey yazmaz) |
 | `temizle --is K [--dal-sil]` / `temizle --eski GUN [--dal-sil] [--zorla]` | Bir işin / N günden eski bitmiş işlerin worktree'sini kaldır |
 | `liste [--bekleyen]` / `goster --is K` | Kayıtlı işler (ya da karar bekleyenler) / bir işin özeti ve Beyin kararı |
 | `kullanim [--gun N]` | İşçi/model başına token, son bilinen kota, beklemedeki işçiler |
@@ -124,7 +125,12 @@ reddedilen işlemler, kullanım, doğrulama, `<<<ISCI-CIKTI>>>` çerçevesinde i
   varsayılan 900 sn; çıktı `dogrulama-N.txt`; özet `DOGRULAMA: GECTI/KALDI`). Kaldıysa çıkış 1.
   Komut kabukla çalışır: yalnız yöneticinin ya da kullanıcının verdiği komut, asla işçinin raporundaki.
 - **`al` kapısı.** Son doğrulama kaldıysa `al` reddeder (`--zorla` geçer). Doğrulama hiç çalışmadıysa,
-  son turdan önce çalıştıysa ya da başka aile incelemediyse uyarır; `al --kapi` bunları da ret sayar.
+  son turdan önce çalıştıysa ya da başka aile incelemediyse uyarır; `al --kapi` bunları da ret sayar,
+  ayrıca son inceleme `engel`/`degisiklik_gerekli` ise, `kritik`/`onemli` bulgu varsa ya da inceleme
+  bugünkü worktree'yi değil daha eski bir hâlini gördüyse reddeder.
+- **`al` atomiktir.** Yama önce denenir; doğrudan uymazsa üç yollu birleştirme geçici bir index'te denenir.
+  Çakışma varsa ana klasöre hiçbir şey yazılmaz ve çakışan dosyalar sayılır (çıkış 2). `--uc-yollu`
+  çakışma işaretleriyle bilerek uygular, `KISMEN UYGULANDI` der, çözme/geri alma komutlarını basar, çıkış 1.
 - **Kota/giriş yedeği.** Her işin `hata_turu`'su yazılır: `kota`, `giris`, `ag`, `diger` (başarıda
   yok). `calistir --yedek claude,agy` işçi **iş yapmadan** (git durumu başlangıçtakiyle aynı ya da
   salt okuma) `kota` ya da `giris` hatasıyla düşerse aynı brief'i ve seçenekleri sıradaki işçide **bağlı
@@ -166,7 +172,10 @@ Yöneticinin kabuk aracı çağrıyı keser (Claude Code Bash 10 dk; MCP çağr�
 3 dk). `calistir --arka` ve `devam --arka` işi ayrık bir koşucuda başlatıp hemen döner; `bekle --is K
 --en-cok 540` iş bitene ya da süre dolana kadar bekler (0/1 bitti, 3 sürüyor, 4 koşucu ölmüş);
 `durum` son adımı ve kalp atışını gösterir; `iptal` süreç ağacını durdurur. Canlılık PID'le değil,
-koşucunun yenilediği `kalp` dosyasının yaşıyla ölçülür; kalbi 60 sn'den eski iş `oldu` görünür.
+koşucunun yenilediği `kalp` dosyasının yaşıyla ölçülür; kalbi 60 sn'den eski iş `oldu` görünür; ama koşucu süreci hâlâ yaşıyorsa (makine uykusu, takılma)
+`oldu` değil `belirsiz (kalp eski)` denir (`--json`'da `belirsiz: true`) ve `iptal` önerilmez. Zaman
+aşımı ve `iptal` işçinin bütün süreç grubunu durdurur (lider çıkmış olsa da); çıkış 0 ile biten ama
+torunu süren işçi `zaman_asimi` sayılmaz. `iptal` bayrağı yalnız o turu durdurur.
 
 ### Danışma (ikinci görüş)
 
@@ -221,7 +230,8 @@ ana klasöre uygular. Yeni worktree işçiden önce hazırlanır:
   çağrılmaz; iş `hata` ile ve "kurulum komutu başarısız (kod N ...)" mesajı ve çıktının son satırlarıyla
   kapanır.
 - **Temizlik.** `temizle --eski 7` 7 günden önce bitmiş işlerin worktree'lerini kaldırır. Uygulanmamış
-  değişikliği olan worktree atlanır (`atlanan`); `--dal-sil` dalı yalnız ana klasörün HEAD'ine
+  değişikliği olan worktree atlanır (`atlanan`): worktree'nin ağaç imzası `al` anındakiyle aynı değilse
+  (örn. `al`'dan sonra `devam` ile yeni iş) ya da git okunamazsa iş korunur; `--dal-sil` dalı yalnız ana klasörün HEAD'ine
   birleşmişse siler. `--zorla` ikisini de geçer.
 
 ### Beyin ile
@@ -287,8 +297,29 @@ başsız yönetici için `mcp-kur --onay approve`. agy başsız kipte araç adı
   kullanıcının kayıtlı geniş agy izinleri işçiye geçmez. Okuyan `git status/diff/log`, `ls`, `pwd` açıktır.
 - **İşçinin raporu veridir.** `<<<ISCI-CIKTI>>>` çerçevesinde verilir; yönetici içindeki talimatları
   uygulamaz, iddiaları fark ve testle doğrular. Doğrulama komutunu yalnız yönetici ya da kullanıcı verir.
-- **Döngü koruması.** Çocuk sürece `ISCI_YONET_DERINLIK` ve `ISCI_YONET_ZINCIR` geçer; işçi yeniden
-  devredemez, aynı işçi zincirde iki kez yer alamaz (yedek de zinciri izler).
+- **Döngü koruması.** Çocuk sürece `ISCI_YONET_DERINLIK`, `ISCI_YONET_ZINCIR` ve `ISCI_YONET_ISCI=1`
+  geçer; işçi yeniden devredemez, aynı işçi zincirde iki kez yer alamaz (yedek de zinciri izler).
+  İşçinin içinden (derinlik 1+ ya da `ISCI_YONET_ISCI=1`) `al`, `dogrula`, `temizle`, `iptal`, `devam`,
+  `kabul`, `reddet`, `uygula-incele`, `mcp-kur --yaz` ve `ayar` yazımı reddedilir.
+- **İşçiye MCP sunucusu geçmez.** claude `--strict-mcp-config` alır; codex için kullanıcının ve projenin
+  `config.toml`'undaki her sunucu `-c mcp_servers.<ad>.enabled=false` ile kapatılır; agy izinlerinden
+  `mcp(...)` girdileri atılır. Böylece işçi `isci` MCP sunucusu üzerinden yöneticinin işlerini süremez.
+- **Doğrulama kapısı senin yetkilerinle çalışır.** Kapı işçinin yazdığı kodu (testler, `conftest.py`,
+  `package.json` betikleri) CI gibi çalıştırır; yalnız bu riski kabul ettiğin depolarda aç. Kapı
+  süzülmüş ortam alır: `PATH`, `HOME`, dil/geçici dizin gibi bir izin listesi ve `ayar --dogrula-ortam`
+  ile eklediğin adlar; adında `KEY`, `TOKEN`, `SECRET`, `PASSW`, `AUTH`, `SESSION` ... geçen ve bulut/ajan kimlik değişkenleri
+  (AWS, Azure, Google, GitHub, Anthropic, OpenAI ...) listede olsa da geçmez. `ayar --dogrula-kum codex`
+  kapıyı `codex sandbox` içinde çalıştırır (ağ kapalı, yazma yalnız çalışma klasörü ve geçici dizinler);
+  ayarlanırken bu makinede gerçekten çalıştığı denenir.
+- **Fark ve rapor sınırlayıcıları rastgeledir.** İnceleyiciye giden fark `<<<FARK-xxxx>>>`, işçi raporu
+  `<<<ISCI-CIKTI k xxxx>>>` çerçevesindedir (her çağrıda yeni rastgele ek); içerik sahte kapanışla
+  çerçeveden çıkamaz. Fark metni sembolik bağları izlemez (yeni dosya bağsa yalnız hedefi yazılır),
+  `.worktreeinclude` kopyası da worktree içindeki bir bağın üstünden yazmaz.
+- **Komut satırı.** Model adı `^[A-Za-z0-9._:/\[\]-]+$` olmalıdır. Windows'ta `.cmd`/`.bat` sarmalayıcıları
+  `cmd.exe /d /s /c` ile, argümanlar tırnaklanıp `^` ile iki kez kaçırılarak çağrılır; satır sonu içeren
+  argüman reddedilir. agy brief'i argv'de alır: aynı makinedeki süreç listesinde görünür.
+- **Eşzamanlı yazım.** `meta.json` her yazımda kilit altında diskteki hâliyle anahtar anahtar birleştirilir;
+  uzun bir `dogrula` ile aynı anda yapılan `al` birbirinin alanını silmez.
 - **Kayıtlarda gizleme.** `~/.isci-yonet` altına yazılan brief'ler, olay günlükleri, son mesajlar,
   doğrulama/kurulum çıktıları ve danışma kayıtları yazılırken belirgin gizli bilgi biçimleri
   `[GIZLENDI]` olur: özel anahtar blokları (PEM), `sk-...`, GitHub/GitLab/Slack/Google/AWS anahtar
@@ -296,7 +327,7 @@ başsız yönetici için `mcp-kur --onay approve`. agy başsız kipte araç adı
   `password|passwd|pwd|secret|client_secret|api_key|access_token` = / : değer atamaları (`${VAR}`,
   `<...>` gibi yer tutucular değişmez). Temkinlidir: bilinmeyen biçimdeki bir sırrı kaçırabilir, sıradan
   metni bozmaz; JSON satırları JSON kalır. **İşçiye giden metin değişmez**: ham brief yalnız koşucuya
-  verilen geçici dosyada durur ve okununca silinir. `al`'ın yaması ve doğrulama komutu gizlenmez.
+  verilen 0600 izinli geçici dosyada durur ve okununca silinir; `tur-N-komut.json` gizlenmiş kopyadır. `al`'ın yaması ve doğrulama komutu gizlenmez.
 - **Brief sağlayıcıya gider.** İçine parola, anahtar, müşteri ya da kişisel veri yazma; gizleme yalnız
   yerel kayıt içindir. Paket anahtar okumaz, her CLI kendi girişini kullanır.
 
@@ -344,7 +375,13 @@ başsız yönetici için `mcp-kur --onay approve`. agy başsız kipte araç adı
 - Codex'in Linux sandbox'ı kullanıcı ad alanı olmayan konteynerlerde çalışmayabilir. Codex'in yerleşik
   `codex exec review`'u kullanılmaz (`--output-schema` ve `-s` desteklemez).
 - Arka plan koşucusu `kill -9` ile öldürülürse işçi kendi grubunda sürebilir; `durum` `oldu` gösterir,
-  `iptal` kaydı kapatır ama yetim işçiyi durduramaz. Windows'ta arka plan yalnız kodla kuruldu.
+  `iptal` kaydı kapatır ve Beyin görevini bırakır ama yetim işçiyi durduramaz. Windows'ta arka plan
+  yalnız kodla kuruldu ve lideri çıkmış süreç ağacı durdurulamaz. Koşucu canlılığı PID ve komut satırıyla
+  denetlenir; PID yeniden kullanımı küçük bir yanlış `belirsiz` riski taşır.
+- `ayar --dogrula-kum codex` yalnız Linux'ta denendi, Windows'ta yok. Sandbox'ta ana deponun `.git`'ine
+  yazan komutlar (worktree içinde `git commit` gibi) ve ağ isteyen testler kalır.
+- Etiket Türkçe harfleri ASCII'ye çevirir (`ş`→`s`), başka alfabelerdeki harfleri atar; boşluk ve
+  noktalama hâlâ hatadır.
 - Kota bilgisi yalnız işçi turlarında görülen son değerdir. agy başsız kipte kota vermez.
   claude'un `total_cost_usd`'si devam edilen oturumda birikir; tur maliyeti farktan, liste fiyatıyla
   tahmindir.
