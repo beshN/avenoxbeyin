@@ -15,6 +15,7 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
           │ plan + brief
           ▼
         isci_yonet.py ──┬─ calistir/devam  tek iş, aynı işçi oturumunda düzeltme turu
+                        ├─ --arka + bekle  uzun iş arka planda; durum / iptal
                         ├─ danis           aynı soru 2-3 modele, salt okuma (ikinci görüş)
                         ├─ incele          git farkı başka model(ler)e, salt okuma
                         └─ paralel         bağımsız işler ayrı git worktree'lerde aynı anda
@@ -47,6 +48,27 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
 - **Döngü koruması.** Çocuk sürece `ISCI_YONET_DERINLIK` ve `ISCI_YONET_ZINCIR` geçer; varsayılan
   olarak işçi yeniden devredemez, aynı işçi zincirde iki kez yer alamaz. Claude içinden başlatılan
   `claude -p`'nin takılmaması için `CLAUDECODE` çocuk ortamından çıkarılır.
+- **Arka plan işleri.** `calistir --arka` ve `devam --arka` işi ayrık bir koşucuda başlatıp hemen
+  döner; yöneticinin kabuk aracı zaman aşımına uğramaz (Claude Code Bash 10 dk, MCP çağrıları Codex'te
+  ~60 sn, agy'de 3 dk). `bekle --is K --en-cok 540` bitene kadar ya da süre dolana kadar bekler (çıkış
+  0/1 bitti, 3 sürüyor, 4 koşucu ölmüş); `durum` geçen süreyi, işçinin son adımını ve kalp atışını
+  gösterir; `iptal` işçinin süreç ağacını durdurur. Canlılık PID'le değil, koşucunun düzenli
+  yenilediği `kalp` dosyasının yaşıyla ölçülür (her işletim sisteminde aynı); kalbi 60 sn'den eski iş
+  `oldu` görünür.
+- **İş durumu ve sonuc.json.** `meta.json` her zaman atomik yazılır (geçici dosya + `os.replace`) ve
+  `durum` taşır: `calisiyor`, `bitti`, `hata`, `zaman_asimi`, `iptal`. Her turun son adımı
+  `sonuc.json`'dur: kimlik, işçi, model, tur, durum, çıkış kodu, hata, reddedilenler, değişen dosyalar,
+  son mesajın yolu, kullanım, bitiş zamanı.
+- **Kullanım defteri.** Her tur işçinin kendi bildirdiği token sayılarını (`turn.completed.usage`,
+  claude `result.usage`, agy `result.usage`) iş kaydına ve `~/.isci-yonet/kullanim.jsonl`'a yazar.
+  Codex'in kota yüzdeleri `codex exec --json`'da yoktur; tur bitince `$CODEX_HOME/sessions` altındaki
+  aynı oturumun rollout dosyasındaki son `token_count.rate_limits` okunur (5 saatlik ve haftalık
+  pencere, plan). claude'un `rate_limit_event`'i görülürse o da `~/.isci-yonet/limitler.json`'a
+  yazılır. Hepsi en iyi çabadır, işi asla düşürmez. `kullanim [--gun N]` özetler.
+- **Makine okunur çıktı.** Her komut `--json` alır (ana komutta ya da alt komutta: `--json durum
+  --is K` ya da `durum --is K --json`): stdout'a tek JSON nesnesi, hata `{"hata": "..."}`, çıkış
+  kodları aynı. `calistir`/`devam`/`bekle`/`goster` JSON'u `sonuc.json` alanlarına işçinin son
+  mesajını (`son_mesaj`, veri olarak) ekler.
 - **Dürüst sonuç.** Çıkış kodu kadar işçinin kendi durumuna da bakılır. agy bir işlemi reddedip
   yine "SUCCESS" derse iş hata sayılır (çıkış 1): `HATA` satırı reddedilen komutu adıyla söyler,
   `REDDEDILEN_ISLEMLER` ayrıntıyı gösterir.
@@ -84,16 +106,24 @@ claude/sonnet'e, arayüz işleri agy'ye"); skill her seferinde okur.
 | `ayar [--arac A --model M] [--varsayilan] [--max-derinlik N] [--claude-izin KURAL...] [--agy-izin KOMUT...]` | Model, varsayılan işçi, iç içe devretme sınırı, claude/agy komut izinleri |
 | `kontrol` | CLI'lar, sürümler, Codex girişi, agy modelleri |
 | `calistir --dizin D [--arac A] [--rol R] [--kip K] [--worktree] [--sema F] [--butce-usd X] [--max-tur N] [--izin KURAL]` | Bir işçiye iş ver (brief stdin'den) |
+| `calistir ... --arka` / `devam --is K --arka` | Aynı işi arka planda başlat, kimliği yazıp hemen dön |
+| `durum --is K` | Anlık durum: geçen süre, son adım, kalp atışı (beklemez) |
+| `bekle --is K [--en-cok SN]` | Bitince özeti ver (0/1); süre dolarsa 3, koşucu ölmüşse 4 (varsayılan 540 sn) |
+| `iptal --is K` | Çalışan işi durdur (işçinin süreç ağacıyla) |
 | `devam --is K` | Aynı işçi oturumuna mesaj (stdin'den) |
 | `danis --dizin D [--araclar a,b] [--model a=m]` | Aynı soruyu işçilere sor, salt okuma |
 | `incele --dizin D [--araclar a,b] [--temel REF] [--odak METIN]` | Farkı inceletir, salt okuma |
 | `paralel --dizin D --plan plan.json` | Plandaki işleri paralel, yazanlar ayrı worktree'de |
 | `al --is K` / `temizle --is K [--dal-sil]` | Worktree işini ana klasöre uygula / kaldır |
-| `liste` / `goster --is K` | Kayıtlı işler / bir işin özeti |
+| `liste` / `goster --is K` | Kayıtlı işler (durumla) / bir işin özeti |
+| `kullanim [--gun N]` | İşçi/model başına token toplamı, son bilinen kota limitleri |
+
+Her komut `--json` alır.
 
 Her iş `~/.isci-yonet/isler/<kimlik>/` altında durur: her turun brief'i, olay günlüğü (JSONL), son
-mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu, maliyet, zincir).
-`ISCI_YONET_HOME` bu kökü değiştirir.
+mesajı, `meta.json` (işçi, model, kip, rol, durum, oturum kimliği, çıkış kodu, kullanım, zincir),
+`sonuc.json` ve arka plan işlerinde `kalp`, `kosucu.log`, `iptal` (iptal bayrağı). Kökte
+`kullanim.jsonl` ve `limitler.json` durur. `ISCI_YONET_HOME` bu kökü değiştirir.
 
 ## Güvenlik
 
@@ -136,5 +166,15 @@ mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu
   Windows'ta 28 bin, `.cmd` sarmalayıcısında 6 bin karakter. Windows'ta `.cmd` sarmalayıcısında
   brief ayrıca tek satıra indirilir (kulak-goz ile aynı kural). Büyük farkları claude ya da codex'e
   inceletmek daha güvenlidir; onlar brief'i stdin'den alır.
-- Zaman aşımında işçinin bütün süreç ağacı durdurulur (POSIX'te süreç grubu, Windows'ta
+- Zaman aşımında ve `iptal`de işçinin bütün süreç ağacı durdurulur (POSIX'te süreç grubu, Windows'ta
   `taskkill /T`).
+- Arka plan koşucusu POSIX'te `start_new_session`, Windows'ta `DETACHED_PROCESS |
+  CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` (izin varsa `CREATE_BREAKAWAY_FROM_JOB`) ile ayrılır.
+  Windows'ta yalnız kodla kuruldu, canlı denenmedi. Koşucu `kill -9` ile öldürülürse işçi süreci
+  kendi grubunda sürebilir; `durum` işi `oldu` gösterir, `iptal` kaydı kapatır ama o yetim işçiyi
+  durduramaz (PID yeniden kullanımı riski yüzünden kör öldürme yapılmaz).
+- Kota bilgisi yalnız işçi turlarında görülen son değerdir; araç yalnız bunu görür. Codex'in
+  rollout dosyası biçimi resmî bir arayüz değildir (0.177'de doğrulandı), değişirse limit boş kalır.
+  claude `rate_limit_event`'i her turda göndermeyebilir. agy başsız kipte kota vermez; `RESOURCE_EXHAUSTED`
+  / 429 hatası görülürse `tukendi` diye kaydedilir. claude'un `total_cost_usd`'si devam edilen oturumda
+  birikir (canlı ölçüldü); tur maliyeti farktan hesaplanır ve liste fiyatıyla tahmindir.

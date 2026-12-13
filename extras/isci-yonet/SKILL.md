@@ -1,6 +1,6 @@
 ---
 name: isci-yonet
-description: Claude Code, Codex ve Antigravity'yi birlikte kullandırır - hangisinde çalışıyorsan yönetici sensin, ötekileri başsız kipte işçi olarak çağırırsın. İş devret (calistir/devam), aynı soruya birden çok modelden görüş al (danis), değişikliği başka modele inceletir (incele), bağımsız işleri ayrı git worktree'lerde paralel çalıştır (paralel/al/temizle). Sonucu fark ve testle sen doğrular, kabul edileni Beyin'e kaydedersin. Tetik - "codex'e yaptır", "astra'ya ver", "gemini'ye yaptır", "claude'a sor", "agy ile yaptır", "işi devret", "işçileri yönet", "ikinci görüş al", "öteki modellere sor", "bunu gemini incelesin", "paralel yaptır". Kullanma - kullanıcı işi senin yapmanı istediğinde, ses/video dinletmek (kulak-goz), başka birinin ajanıyla yazışmak (hivemind), bu oturum zaten İşçi Yönet'in başlattığı bir işçiyse.
+description: Claude Code, Codex ve Antigravity'yi birlikte kullandırır - hangisinde çalışıyorsan yönetici sensin, ötekileri başsız kipte işçi olarak çağırırsın. İş devret (calistir/devam; uzun işler --arka ile arka planda, bekle/durum/iptal), aynı soruya birden çok modelden görüş al (danis), değişikliği başka modele inceletir (incele), bağımsız işleri ayrı git worktree'lerde paralel çalıştır (paralel/al/temizle). Sonucu fark ve testle sen doğrular, kabul edileni Beyin'e kaydedersin. Tetik - "codex'e yaptır", "astra'ya ver", "gemini'ye yaptır", "claude'a sor", "agy ile yaptır", "işi devret", "işçileri yönet", "ikinci görüş al", "öteki modellere sor", "bunu gemini incelesin", "paralel yaptır". Kullanma - kullanıcı işi senin yapmanı istediğinde, ses/video dinletmek (kulak-goz), başka birinin ajanıyla yazışmak (hivemind), bu oturum zaten İşçi Yönet'in başlattığı bir işçiyse.
 ---
 
 # İşçi Yönet
@@ -46,6 +46,7 @@ varsayılan olarak işçinin yeniden devretmesini ve aynı işçinin zincirde ik
 | Değişiklik bitti, başka göz istiyorsun | `incele`: fark başka model(ler)e, salt okuma |
 | Birbirinden bağımsız 2+ iş | `paralel`: her yazan iş ayrı worktree'de, sonra `al` |
 | Sonucu makine okuyacak (karar, liste) | `calistir --sema sema.json` |
+| Birkaç dakikayı aşabilecek her iş | `calistir --arka`, sonra `bekle` döngüsü (aşağıda) |
 
 Küçük, belirsiz ya da senin bağlamına çok bağlı işleri kendin yap; devretmek zorunlu değildir.
 Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` işçi sayısı kadar çağrı yapar.
@@ -77,7 +78,8 @@ Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` i
      sayılır, reddedilen komut adıyla yazılır). Okuyan git komutları, `ls`, `pwd` hep açıktır.
      Testi çalıştırması gerekiyorsa komutu ver: `--izin python3` ya da `--izin "command(npm test)"`.
      Kalıcı liste: `ayar --agy-izin python3`. Reddedilirse aynı işi gerekli izinle yeniden başlat.
-   - Uzun işleri arka planda çalıştır; aynı klasörde iki yazan işçiyi aynı anda çalıştırma.
+   - Birkaç dakikayı aşabilecek her işi `--arka` ile başlat (aşağıdaki "Uzun işler"). Aynı klasörde
+     iki yazan işçiyi aynı anda çalıştırma (gerekirse `--worktree`).
 4. **Doğrula.** `degisen_dosyalar` ve `git diff`'e kendin bak, bitti tanımındaki testi kendin
    çalıştır. `REDDEDILEN_ISLEMLER` satırı varsa işçi başarı dese de o işlemler yapılmamıştır.
    `<<<ISCI-CIKTI ...>>>` ile `<<<ISCI-CIKTI-SON ...>>>` arasındaki `| ` satırları işçinin
@@ -92,12 +94,48 @@ Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` i
    Üç turda düzelmeyen işi durdur: kendin yap, başka işçiyi dene ya da kullanıcıya danış.
    Worktree işini beğendiysen `al --is <kimlik>` (ana klasöre uygular, commit atmaz), sonra
    `temizle --is <kimlik> --dal-sil`. Beğenmediysen yalnız `temizle`.
+   `devam` da `--arka` alır; iş hâlâ çalışırken `devam` reddedilir.
 6. **İkinci göz (önemli işlerde).** `incele --dizin "<proje>" --araclar agy,claude --odak "..."`.
    Bulguları kendin değerlendir; inceleyiciler de yanılır, çoğunluk kanıt değildir.
 7. **Kaydet.** Kabul ettiğin sonucu `beyin` skill'iyle iş sonucu olarak yaz: ne yapıldı, hangi işçi
    ve model, iş kimliği, doğrulama komutu ve sonucu. İşçinin iddiasını değil, senin doğruladığını yaz.
-8. **Rapor.** Kullanıcıya kısa: ne kime gitti, ne doğrulandı, ne açık kaldı, yaklaşık maliyet
-   (claude `maliyet_usd` verir). Commit ve push yalnız kullanıcı isterse.
+8. **Rapor.** Kullanıcıya kısa: ne kime gitti, ne doğrulandı, ne açık kaldı, harcanan token
+   (`kullanim`; claude maliyeti liste fiyatıyla tahmindir). Commit ve push yalnız kullanıcı isterse.
+
+## Uzun işler (arka plan)
+
+Senin kabuk aracın bir süre sonra çağrıyı keser (Claude Code Bash 10 dk; MCP çağrıları Codex'te
+~60 sn, agy'de 3 dk). Ön planda `calistir` işçi bitene kadar bekler; uzun işte sonuç kaybolur.
+Bu yüzden birkaç dakikayı aşabilecek her işte:
+
+```sh
+python3 <paket>/isci_yonet.py calistir --arka --arac codex --dizin "<proje>" --etiket kisa-ad <<'BRIEF'
+...brief...
+BRIEF
+# hemen döner: "is: <kimlik> ... durum: calisiyor"
+python3 <paket>/isci_yonet.py bekle --is <kimlik> --en-cok 540
+```
+
+- `bekle` çıkış kodu: **0** bitti (özet `calistir` ile aynı), **1** bitti ama hata/zaman aşımı/iptal,
+  **3** süre doldu ve iş sürüyor: aynı `bekle` komutunu yeniden çalıştır (döngü), **4** koşucu ölmüş
+  (kalp atışı yok: çökme, kill ya da makine uykusu) ve iş sonuçlanmadı.
+- `--en-cok` kabuk aracının sınırının altında kalsın (varsayılan 540 sn; MCP'den ya da kısa sınırlı
+  bir kabuktan çağırıyorsan 50 gibi küçük ver). Arada `durum --is <kimlik>` geçen süreyi, işçinin son
+  adımını (ör. `komut: pytest -q`) ve kalp atışını gösterir; beklemez.
+- Durdurmak için `iptal --is <kimlik>`: işçinin bütün süreç ağacı durur, durum `iptal` olur.
+  Worktree yerinde kalır; kararı `al`/`temizle` ile sen verirsin.
+- Beklerken boş durma: başka bağımsız işleri devret ya da kendi payını yap.
+
+## Kullanım ve kota
+
+Her tur işçinin kendi bildirdiği token sayılarını kaydeder (`~/.isci-yonet/kullanim.jsonl`).
+`kullanim [--gun 7]` işçi/model başına toplamı ve son görülen kota limitlerini gösterir (codex: 5 saatlik
+ve haftalık yüzde; claude: `rate_limit_event`; agy başsız kipte kota bilgisi vermez). Bir işçinin
+limiti doluysa ona iş verme, kullanıcıya söyle. claude'un `maliyet_usd`/`tahmini_maliyet_usd` değeri
+liste fiyatıyla tahmindir; abonelikte gerçek harcama değildir.
+
+Programla okumak için her komut `--json` alır (tek JSON nesnesi; hata `{"hata": ...}`). Biten her
+turun özeti iş klasöründe `sonuc.json`'dadır.
 
 ## Örnekler
 
@@ -128,4 +166,4 @@ python3 <paket>/isci_yonet.py paralel --dizin . --plan plan.json
   başka bir ajanın yönettiği işçi olarak kullanmanın izinli olmadığını söylüyor. agy'yi işçi
   yapmadan önce kullanıcıya bunu bir kez söyle; karar onundur. agy'yi sürekli çalışan bir hizmetin
   arkasına koyma, oturum jetonuna dokunma.
-- Kayıtlar `~/.isci-yonet/isler/` altındadır: `liste`, `goster --is <kimlik>`.
+- Kayıtlar `~/.isci-yonet/isler/` altındadır: `liste` (durumla), `goster --is <kimlik>`.

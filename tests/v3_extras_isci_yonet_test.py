@@ -7,6 +7,7 @@ import os
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,9 @@ class Base(unittest.TestCase):
         self.proj = self.root / "proj"
         self.proj.mkdir()
         self.log = self.root / "calls.jsonl"
-        self.env = patch.dict(os.environ, {"FAKE_LOG": str(self.log), "FAKE_MOD": "", "CLAUDECODE": "1"})
+        self.codex_home = self.root / "codex"
+        self.env = patch.dict(os.environ, {"FAKE_LOG": str(self.log), "FAKE_MOD": "", "CLAUDECODE": "1",
+                                           "CODEX_HOME": str(self.codex_home)})
         self.env.start()
         for ad in ("ISCI_YONET_DERINLIK", "ISCI_YONET_ZINCIR", "ISCI_YONET_MAX_DERINLIK", "ISCI_YONET_ARAC",
                    "ISCI_YONET_UST_IS"):
@@ -61,6 +64,7 @@ class Base(unittest.TestCase):
             p.start()
 
     def tearDown(self):
+        self.durdur_arka_isler()
         for p in self.patches:
             p.stop()
         self.env.stop()
@@ -79,6 +83,44 @@ class Base(unittest.TestCase):
         with patch("sys.stdin", io.StringIO(stdin)), redirect_stdout(out), redirect_stderr(err):
             kod = iy.main(list(argv))
         return kod, out.getvalue(), err.getvalue()
+
+    def durdur_arka_isler(self):
+        """Arka planda kalan işleri iptal et ve bitmelerini bekle (geçici klasör silinmeden önce)."""
+        isler = self.home / "isler"
+        if not isler.is_dir():
+            return
+        bekleyen = []
+        for d in isler.iterdir():
+            try:
+                if json.loads((d / "meta.json").read_text(encoding="utf-8")).get("durum") == "calisiyor":
+                    (d / "iptal").write_text("x", encoding="utf-8")
+                    bekleyen.append(d)
+            except (OSError, ValueError):
+                pass
+        son = time.monotonic() + 20
+        for d in bekleyen:
+            while time.monotonic() < son:
+                try:
+                    if json.loads((d / "meta.json").read_text(encoding="utf-8")).get("durum") != "calisiyor":
+                        break
+                except (OSError, ValueError):
+                    pass
+                time.sleep(0.2)
+
+    def meta(self, kimlik):
+        return json.loads((self.home / "isler" / kimlik / "meta.json").read_text(encoding="utf-8"))
+
+    def tek_is(self, sonek=""):
+        return next(d.name for d in (self.home / "isler").iterdir() if d.name.endswith(sonek))
+
+    def bekle_kosul(self, kosul, sure=20, aciklama="koşul"):
+        son = time.monotonic() + sure
+        while time.monotonic() < son:
+            deger = kosul()
+            if deger:
+                return deger
+            time.sleep(0.1)
+        self.fail(f"{aciklama} {sure} sn içinde gerçekleşmedi")
 
     def calls(self):
         if not self.log.exists():
@@ -477,6 +519,332 @@ class WorktreeTest(Base):
         self.assertIn("git deposu", err)
 
 
+class DurumKaydiTest(Base):
+    def test_meta_is_written_atomically_with_os_replace(self):
+        cagrilar = []
+        gercek = os.replace
+
+        def kaydet(kaynak, hedef):
+            cagrilar.append(Path(hedef).name)
+            return gercek(kaynak, hedef)
+        with patch.object(iy.os, "replace", kaydet):
+            kod, _, err = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), stdin="x\n")
+        self.assertEqual(kod, 0, err)
+        self.assertIn("meta.json", cagrilar)
+        self.assertIn("sonuc.json", cagrilar)
+        self.assertEqual(cagrilar[-1], "sonuc.json", "sonuc.json is the last write of a turn")
+        d = self.home / "isler" / self.tek_is()
+        self.assertEqual([y.name for y in d.iterdir() if y.name.endswith(".tmp")], [])
+
+    def test_each_ending_sets_durum_and_writes_sonuc_json(self):
+        durumlar = {"": ("bitti", 0), "hata": ("hata", 1)}
+        for mod, (beklenen, kod_) in durumlar.items():
+            with self.subTest(mod=mod):
+                os.environ["FAKE_MOD"] = mod
+                kod, out, _ = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--etiket",
+                                       f"m{mod or 'ok'}", stdin="x\n")
+                self.assertEqual(kod, kod_)
+                kimlik = self.tek_is(f"m{mod or 'ok'}")
+                self.assertEqual(self.meta(kimlik)["durum"], beklenen)
+                sonuc = json.loads((self.home / "isler" / kimlik / "sonuc.json").read_text(encoding="utf-8"))
+                for alan in ("kimlik", "arac", "model", "tur", "durum", "cikis_kodu", "hata", "reddedilen",
+                             "degisen_dosyalar", "son_mesaj_yolu", "kullanim", "bitis"):
+                    self.assertIn(alan, sonuc)
+                self.assertEqual(sonuc["durum"], beklenen)
+                self.assertEqual(sonuc["cikis_kodu"], kod_)
+                self.assertIn(f"durum: {beklenen}", out)
+
+    def test_timeout_sets_zaman_asimi(self):
+        os.environ["FAKE_MOD"] = "uyku"
+        with patch.object(iy, "ZAMAN_PAYI", 0):
+            self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--zaman-asimi", "1", stdin="x\n")
+        self.assertEqual(self.meta(self.tek_is())["durum"], "zaman_asimi")
+
+    def test_unexpected_exception_still_closes_the_job_as_hata(self):
+        def patla(*a, **k):
+            raise RuntimeError("beklenmedik")
+        with patch.object(iy, "_kos", patla), self.assertRaises(RuntimeError):
+            iy.is_baslat("codex", self.proj, "x")
+        kimlik = self.tek_is()
+        self.assertEqual(self.meta(kimlik)["durum"], "hata")
+        self.assertIn("beklenmedik", self.meta(kimlik)["hata"])
+        sonuc = json.loads((self.home / "isler" / kimlik / "sonuc.json").read_text(encoding="utf-8"))
+        self.assertEqual(sonuc["durum"], "hata")
+
+
+class KullanimTest(Base):
+    def defter(self):
+        yol = self.home / "kullanim.jsonl"
+        return [json.loads(s) for s in yol.read_text(encoding="utf-8").splitlines() if s.strip()]
+
+    def test_codex_usage_goes_to_meta_and_ledger_and_rate_limits_come_from_the_rollout(self):
+        self.cli("ayar", "--arac", "codex", "--model", "gpt-test")
+        kod, out, err = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), stdin="x\n")
+        self.assertEqual(kod, 0, err)
+        meta = self.meta(self.tek_is())
+        self.assertEqual(meta["kullanim"]["girdi_token"], 1000)
+        self.assertEqual(meta["kullanim"]["onbellek_okuma_token"], 600)
+        self.assertEqual(meta["kullanim"]["cikti_token"], 200)
+        self.assertEqual(meta["kullanim"]["akil_yurutme_token"], 50)
+        self.assertIn("kullanim:", out)
+        satir, = self.defter()
+        self.assertEqual((satir["arac"], satir["model"], satir["tur"], satir["girdi_token"]), ("codex", "gpt-test", 1, 1000))
+        limit = json.loads((self.home / "limitler.json").read_text(encoding="utf-8"))["codex"]
+        # Son token_count kaydı geçerlidir; başka oturumun dosyası (%99) okunmaz.
+        self.assertEqual(limit["primary"]["used_percent"], 42.0)
+        self.assertEqual(limit["secondary"]["window_minutes"], 10080)
+        self.assertEqual(limit["plan_type"], "plus")
+        self.assertIn("ts", limit)
+
+    def test_claude_cost_is_a_list_price_estimate_and_resumed_turns_are_not_double_counted(self):
+        self.cli("calistir", "--arac", "claude", "--dizin", str(self.proj), stdin="x\n")
+        kimlik = self.tek_is()
+        meta = self.meta(kimlik)
+        self.assertEqual(meta["kullanim"]["tahmini_maliyet_usd"], 0.25)
+        self.assertEqual(meta["kullanim"]["dusunme_token"], 12)
+        self.assertEqual(meta["kullanim"]["onbellek_yazma_token"], 300)
+        kod, out, err = self.cli("devam", "--is", kimlik, stdin="y\n")
+        self.assertEqual(kod, 0, err)
+        meta = self.meta(kimlik)
+        # claude total_cost_usd devam edilen oturumda birikir: 0.25 + 0.15 = 0.40, 0.65 değil.
+        self.assertAlmostEqual(meta["maliyet_usd"], 0.40)
+        self.assertAlmostEqual(self.defter()[-1]["tahmini_maliyet_usd"], 0.15)
+        self.assertEqual(meta["kullanim"]["cikti_token"], 240)
+        limit = json.loads((self.home / "limitler.json").read_text(encoding="utf-8"))["claude"]
+        self.assertEqual(limit["rate_limit_info"]["rateLimitType"], "seven_day")
+
+    def test_agy_usage_includes_thinking_tokens(self):
+        self.cli("calistir", "--arac", "agy", "--dizin", str(self.proj), stdin="x\n")
+        meta = self.meta(self.tek_is())
+        self.assertEqual(meta["kullanim"]["dusunme_token"], 30)
+        self.assertEqual(meta["kullanim"]["girdi_token"], 500)
+
+    def test_broken_codex_home_never_fails_the_job(self):
+        bozuk = self.root / "bozuk"
+        bozuk.write_text("dosya, klasör değil", encoding="utf-8")
+        os.environ["CODEX_HOME"] = str(bozuk)
+        kod, _, err = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), stdin="x\n")
+        self.assertEqual(kod, 0, err)
+        self.assertEqual(self.meta(self.tek_is())["durum"], "bitti")
+
+    def test_kullanim_command_sums_per_worker_and_model_and_shows_limits(self):
+        for arac in ("codex", "codex", "claude"):
+            self.cli("calistir", "--arac", arac, "--dizin", str(self.proj), stdin="x\n")
+        kod, out, err = self.cli("kullanim", "--json")
+        self.assertEqual(kod, 0, err)
+        veri = json.loads(out)
+        gruplar = {(g["arac"], g["model"]): g for g in veri["gruplar"]}
+        codex = next(g for (a, _), g in gruplar.items() if a == "codex")
+        self.assertEqual(codex["tur"], 2)
+        self.assertEqual(codex["girdi_token"], 2000)
+        claude = next(g for (a, _), g in gruplar.items() if a == "claude")
+        self.assertEqual(claude["model"], "claude-test-model")
+        self.assertAlmostEqual(claude["tahmini_maliyet_usd"], 0.25)
+        self.assertEqual(veri["limitler"]["codex"]["primary"]["used_percent"], 42.0)
+        kod, out, _ = self.cli("kullanim", "--gun", "1")
+        self.assertEqual(kod, 0)
+        self.assertIn("codex", out)
+        self.assertIn("%42", out)
+        self.assertIn("liste fiyat", out)
+
+
+class ArkaPlanTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.patches.append(patch.object(iy, "KALP_ARALIK", 0.5))
+        self.patches[-1].start()
+
+    def arka(self, *ek, arac="codex", stdin="x\n"):
+        basla = time.monotonic()
+        kod, out, err = self.cli("calistir", "--arac", arac, "--dizin", str(self.proj), "--arka", *ek, stdin=stdin)
+        self.assertEqual(kod, 0, err)
+        self.assertLess(time.monotonic() - basla, 5, "--arka must return immediately")
+        return self.tek_is(), out
+
+    def durum(self, kimlik):
+        kod, out, err = self.cli("durum", "--is", kimlik, "--json")
+        self.assertEqual(kod, 0, err)
+        return json.loads(out)
+
+    def test_arka_returns_at_once_then_bekle_prints_the_same_summary(self):
+        os.environ["FAKE_MOD"] = "yavas"
+        kimlik, out = self.arka()
+        self.assertIn(kimlik, out)
+        self.assertIn("bekle --is", out)
+        # Ebeveyn klasörü ve meta'yı baştan yazar: durum hemen çalışır.
+        self.assertEqual(self.durum(kimlik)["durum"], "calisiyor")
+        kod, out, err = self.cli("bekle", "--is", kimlik, "--en-cok", "60")
+        self.assertEqual(kod, 0, err)
+        self.assertIn("codex tamam", out)
+        self.assertIn("<<<ISCI-CIKTI ", out)
+        self.assertIn("durum: bitti", out)
+        self.assertEqual(self.meta(kimlik)["durum"], "bitti")
+        self.assertTrue((self.home / "isler" / kimlik / "sonuc.json").is_file())
+        self.assertTrue((self.home / "isler" / kimlik / "kosucu.log").is_file())
+        self.assertEqual(self.meta(kimlik)["kullanim"]["girdi_token"], 1000)
+
+    def test_bekle_gives_up_after_the_limit_with_exit_3_and_iptal_stops_the_worker_tree(self):
+        os.environ["FAKE_MOD"] = "cocuk"
+        kimlik, _ = self.arka()
+        self.bekle_kosul(lambda: self.meta(kimlik).get("isci_pid"), aciklama="işçi başlaması")
+        durum = self.bekle_kosul(lambda: (lambda v: v if v.get("son_etkinlik") else None)(self.durum(kimlik)),
+                                 aciklama="son etkinlik")
+        self.assertEqual(durum["durum"], "calisiyor")
+        self.assertIn("pytest -q", durum["son_etkinlik"])
+        self.assertIsNotNone(durum["kalp_yasi_sn"])
+        kod, out, _ = self.cli("bekle", "--is", kimlik, "--en-cok", "1")
+        self.assertEqual(kod, 3)
+        self.assertIn("hâlâ çalışıyor", out)
+        isci_pid = self.meta(kimlik)["isci_pid"]
+        kod, out, err = self.cli("iptal", "--is", kimlik)
+        self.assertEqual(kod, 0, err)
+        self.assertEqual(self.meta(kimlik)["durum"], "iptal")
+        kod, out, _ = self.cli("bekle", "--is", kimlik, "--en-cok", "5")
+        self.assertEqual(kod, 1)
+        self.assertIn("durum: iptal", out)
+        if os.name != "nt":
+            def grup_bitti():
+                try:
+                    os.killpg(isci_pid, 0)
+                except ProcessLookupError:
+                    return True
+                return False
+            self.bekle_kosul(grup_bitti, aciklama="işçi süreç grubunun durması")
+
+    def test_stale_heartbeat_is_reported_as_dead_and_can_be_closed(self):
+        self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), stdin="x\n")
+        kimlik = self.tek_is()
+        d = self.home / "isler" / kimlik
+        meta = self.meta(kimlik)
+        meta["durum"] = "calisiyor"
+        (d / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        eski = time.time() - 3600
+        os.utime(d / "kalp", (eski, eski))
+        self.assertEqual(self.durum(kimlik)["durum"], "oldu")
+        kod, out, _ = self.cli("bekle", "--is", kimlik, "--en-cok", "5")
+        self.assertEqual(kod, 4)
+        self.assertIn("oldu", out)
+        _, out, _ = self.cli("liste")
+        self.assertIn("oldu", out)
+        kod, _, err = self.cli("iptal", "--is", kimlik)
+        self.assertEqual(kod, 0, err)
+        self.assertEqual(self.meta(kimlik)["durum"], "iptal")
+
+    def test_devam_arka_continues_the_session_and_a_running_job_refuses_devam(self):
+        self.cli("calistir", "--arac", "claude", "--dizin", str(self.proj), stdin="x\n")
+        kimlik = self.tek_is()
+        os.environ["FAKE_MOD"] = "uyku"
+        kod, out, err = self.cli("devam", "--is", kimlik, "--arka", stdin="duzelt\n")
+        self.assertEqual(kod, 0, err)
+        self.assertEqual(self.meta(kimlik)["tur"], 2)
+        kod, _, err = self.cli("devam", "--is", kimlik, stdin="bir daha\n")
+        self.assertEqual(kod, 2)
+        self.assertIn("çalışıyor", err)
+        self.cli("iptal", "--is", kimlik)
+        os.environ["FAKE_MOD"] = "yavas"
+        kod, _, err = self.cli("devam", "--is", kimlik, "--arka", stdin="son\n")
+        self.assertEqual(kod, 0, err)
+        kod, out, err = self.cli("bekle", "--is", kimlik, "--en-cok", "60")
+        self.assertEqual(kod, 0, err)
+        self.assertIn("tur: 3", out)
+        args = self.calls()[-1]["args"]
+        self.assertEqual(args[args.index("--resume") + 1], "cl-oturum")
+
+    def test_liste_shows_durum(self):
+        os.environ["FAKE_MOD"] = "uyku"
+        kimlik, _ = self.arka()
+        _, out, _ = self.cli("liste")
+        self.assertIn("calisiyor", out)
+        self.cli("iptal", "--is", kimlik)
+        _, out, _ = self.cli("liste")
+        self.assertIn("iptal", out)
+
+    def test_detached_runner_does_not_hold_the_callers_pipe(self):
+        """Yöneticinin kabuk aracı çıktıyı borudan okur: arka plan koşucusu boruyu tutarsa çağrı yine bloklanır."""
+        bin_ = self.root / "bin"
+        bin_.mkdir()
+        if os.name == "nt":
+            (bin_ / "codex.cmd").write_text(f'@"{sys.executable}" "{FAKE}" codex %*\r\n', encoding="utf-8")
+        else:
+            sarmal = bin_ / "codex"
+            sarmal.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" codex "$@"\n', encoding="utf-8")
+            sarmal.chmod(0o755)
+        ortam = dict(os.environ, FAKE_MOD="uyku", ISCI_YONET_HOME=str(self.home),
+                     PATH=str(bin_) + os.pathsep + os.environ.get("PATH", ""))
+        basla = time.monotonic()
+        r = subprocess.run([sys.executable, str(PACK / "isci_yonet.py"), "--json", "calistir", "--arac", "codex",
+                            "--dizin", str(self.proj), "--arka"], input="x\n", capture_output=True, text=True,
+                           encoding="utf-8", env=ortam, timeout=60)
+        self.assertLess(time.monotonic() - basla, 10, "the call blocked on the background worker")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        veri = json.loads(r.stdout)
+        self.assertEqual(veri["durum"], "calisiyor")
+        kimlik = veri["kimlik"]
+        self.assertEqual(self.durum(kimlik)["durum"], "calisiyor")
+        self.bekle_kosul(lambda: self.meta(kimlik).get("isci_pid"), aciklama="işçi başlaması")
+        kod, _, err = self.cli("iptal", "--is", kimlik)
+        self.assertEqual(kod, 0, err)
+
+
+class JsonTest(Base):
+    def test_calistir_json_is_one_object_with_result_and_report(self):
+        kod, out, err = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--json", stdin="x\n")
+        self.assertEqual(kod, 0, err)
+        veri = json.loads(out)
+        self.assertEqual(veri["durum"], "bitti")
+        self.assertEqual(veri["cikis_kodu"], 0)
+        self.assertIn("codex tamam", veri["son_mesaj"])
+        self.assertIn("veridir", veri["uyari"])
+        kimlik = veri["kimlik"]
+        for argv in (("goster", "--is", kimlik), ("durum", "--is", kimlik), ("bekle", "--is", kimlik)):
+            with self.subTest(argv=argv):
+                kod, out, err = self.cli(*argv, "--json")
+                self.assertEqual(kod, 0, err)
+                self.assertEqual(json.loads(out)["kimlik"], kimlik)
+        kod, out, _ = self.cli("liste", "--json")
+        self.assertEqual(json.loads(out)["isler"][0]["durum"], "bitti")
+        kod, out, _ = self.cli("iptal", "--is", kimlik, "--json")
+        self.assertEqual(json.loads(out)["durum"], "bitti")
+
+    def test_global_flag_and_errors(self):
+        kod, out, err = self.cli("--json", "goster", "--is", "yok-boyle-is")
+        self.assertEqual(kod, 2)
+        self.assertEqual(json.loads(out), {"hata": "'yok-boyle-is' kimlikli iş yok. `liste` ile bak."})
+        self.assertEqual(err, "")
+        kod, out, _ = self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--json", stdin="  ")
+        self.assertEqual(kod, 2)
+        self.assertIn("brief boş", json.loads(out)["hata"])
+
+    def test_danis_json_lists_each_job(self):
+        kod, out, err = self.cli("danis", "--dizin", str(self.proj), "--araclar", "codex,agy", "--json", stdin="soru\n")
+        self.assertEqual(kod, 0, err)
+        veri = json.loads(out)
+        self.assertEqual(veri["basarili"], 2)
+        self.assertEqual({i["arac"] for i in veri["isler"]}, {"codex", "agy"})
+
+    def test_kontrol_and_kullanim_json(self):
+        kod, out, _ = self.cli("kontrol", "--json")
+        self.assertEqual(kod, 0)
+        veri = json.loads(out)
+        self.assertEqual(set(veri["araclar"]), {"claude", "codex", "agy"})
+        kod, out, _ = self.cli("kullanim", "--json")
+        self.assertEqual(json.loads(out)["gruplar"], [])
+
+    @unittest.skipUnless(HAS_GIT, "git yok")
+    def test_al_and_temizle_json(self):
+        self.git_proj()
+        self.cli("calistir", "--arac", "codex", "--dizin", str(self.proj), "--worktree", stdin="x\n")
+        kimlik = self.tek_is()
+        kod, out, err = self.cli("al", "--is", kimlik, "--json")
+        self.assertEqual(kod, 0, err)
+        veri = json.loads(out)
+        self.assertTrue(veri["uygulandi"])
+        self.assertIn("isci.txt", veri["durum"])
+        kod, out, err = self.cli("temizle", "--is", kimlik, "--dal-sil", "--json")
+        self.assertEqual(kod, 0, err)
+        self.assertTrue(json.loads(out)["dal_silindi"])
+
+
 class UnitTest(unittest.TestCase):
     def test_windows_cmd_agy_gets_single_line_prompt(self):
         cmd, girdi = iy._komut("agy", ["C:/npm/agy.cmd"], "", "workspace-write", Path("."), None,
@@ -500,7 +868,8 @@ class UnitTest(unittest.TestCase):
     def test_skill_metadata_names_the_pack(self):
         metin = (PACK / "SKILL.md").read_text(encoding="utf-8")
         self.assertTrue(metin.startswith("---\nname: isci-yonet\n"))
-        for komut in ("calistir", "devam", "danis", "incele", "paralel", "al", "temizle"):
+        for komut in ("calistir", "devam", "danis", "incele", "paralel", "al", "temizle", "--arka", "bekle",
+                      "iptal", "durum", "kullanim"):
             self.assertIn(komut, metin)
 
 
