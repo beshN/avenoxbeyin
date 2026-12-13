@@ -62,6 +62,9 @@ ROLLER = {
                    "dokunulacak dosyalar, riskler ve bitti tanımı yaz."),
 }
 SALT_OKUR_ROLLER = ("inceleyici", "arastirmaci", "planlayici")
+# Başsız agy her komutu reddeder; işçiler işini görmek için çoğu zaman git durumuna bakar.
+# Yalnız okuyan git komutları yazma kipinde hep izinlidir (komutlar yine --sandbox içinde koşar).
+AGY_VARSAYILAN_IZIN = ("git status", "git diff", "git log", "ls", "pwd")
 VERI_BAS = "<<<ISCI-CIKTI {k}>>>"
 VERI_SON = "<<<ISCI-CIKTI-SON {k}>>>"
 ZAMAN_PAYI = 60  # işçinin kendi zaman aşımından sonra süreci öldürmeden önce beklenen süre (sn)
@@ -187,7 +190,12 @@ def _metin_al(kaynak, ad):
             raise Hata(f"{ad} verilmedi. --{ad} DOSYA kullan ya da stdin'den gönder.")
         metin = sys.stdin.read()
     else:
-        metin = Path(kaynak).read_text(encoding="utf-8")
+        try:
+            metin = Path(kaynak).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            # Düz metni dosya adı sanıp yanlış dosyayı göndermemek için tahmin yürütülmez.
+            raise Hata(f"--{ad} bir dosya yolu bekler, okunamadı: {kaynak[:80]!r} ({type(e).__name__}). "
+                       f"Metni stdin'den gönder, ör. echo '...' | isci_yonet.py ...") from None
     if not metin.strip():
         raise Hata(f"{ad} boş.")
     return metin
@@ -232,7 +240,7 @@ def _oturum_id(olay):
     return None
 
 
-def _zarf(kimlik, rol, brief, ham):
+def _zarf(kimlik, rol, brief, ham, komutlar=None):
     """Brief'i ortak kurallarla sarar. İşçi yöneticinin bağlamını görmez; zarf ona kim olduğunu,
     neyi yapmayacağını ve raporu nasıl vereceğini söyler."""
     if ham:
@@ -242,7 +250,9 @@ def _zarf(kimlik, rol, brief, ham):
             "- Commit atma, push yapma, dal değiştirme; yönetici sonucu kendisi doğrulayıp birleştirecek.\n"
             "- Başka bir ajana iş devretme.\n"
             "- Parola, anahtar ya da kişisel veri yazdırma, gönderme.\n"
-            "- Bitince kısa rapor ver: DEĞİŞİKLİKLER (dosya ve ne değişti), ÇALIŞTIRILAN KOMUTLAR ve "
+            + (f"- Yalnız şu kabuk komutları izinli: {', '.join(komutlar)}. Her komutu ayrı çalıştır (&&, ;, | ile "
+               "birleştirme). Başka komut denersen reddedilir ve oturumun biter; dosya okumak, aramak ve düzenlemek için dosya araçlarını kullan.\n" if komutlar else "")
+            + "- Bitince kısa rapor ver: DEĞİŞİKLİKLER (dosya ve ne değişti), ÇALIŞTIRILAN KOMUTLAR ve "
             "sonuçları, AÇIK KALANLAR. Çalıştırmadığın testi geçti deme.\n")
 
 
@@ -250,7 +260,8 @@ def _zarf(kimlik, rol, brief, ham):
 
 def _komut(arac, onek, model, kip, dizin, oturum, metin, son, zaman_asimi, sema=None, sinir=None):
     """(argv, stdin_metni) döndürür. sema: JSON Schema dosyası (yapılandırılmış son yanıt).
-    sinir: claude için {"butce_usd": x, "max_tur": n, "izin": ["Bash(npm test:*)", ...]}."""
+    sinir: claude için {"butce_usd": x, "max_tur": n, "izin": ["Bash(npm test:*)", ...]};
+    agy için {"izin": ["command(python3)", ...]} (çıplak ad command(ad) sayılır)."""
     sinir = sinir or {}
     if arac == "claude":
         cmd = [*onek, "-p", "--output-format", "stream-json", "--verbose",
@@ -285,7 +296,7 @@ def _komut(arac, onek, model, kip, dizin, oturum, metin, son, zaman_asimi, sema=
         return [*cmd, "--json", "-o", str(son), "-"], metin
     # agy: başsız kipte çalışma alanı --add-dir ile bağlanır (cwd tek başına yetmez); komutlar kum havuzunda.
     cmd = [*onek, "--add-dir", str(dizin), "--mode", "plan" if kip == "read-only" else "accept-edits",
-           "--sandbox", "--output-format", "stream-json"]
+           "--sandbox", "--disable-slash-commands", "--output-format", "stream-json"]
     if zaman_asimi:
         cmd += ["--print-timeout", f"{int(zaman_asimi)}s"]
     if model:
@@ -294,6 +305,13 @@ def _komut(arac, onek, model, kip, dizin, oturum, metin, son, zaman_asimi, sema=
         cmd += ["--conversation", oturum]
     if sema:
         cmd += ["--json-schema", str(sema)]
+    # Oturumluk ayar (kaydedilmez). --settings kullanıcının izin listesini değiştirir ama toolPermission'ı
+    # değiştirmez: kullanıcının kayıtlı "always-proceed" ayarı işçiye geçmesin diye varsayılana sabitlenir.
+    # request-review'da başsız agy izin soramaz, listede olmayan her komutu reddeder. Salt-okur kipte
+    # is_baslat listeyi yalnız okuyan varsayılanlara indirir. ("strict" izin listesini de yok sayar.)
+    izin = [i if "(" in i else f"command({i})" for i in (sinir.get("izin") or [])]
+    cmd += ["--settings", json.dumps({"toolPermission": "request-review", "permissions": {"allow": izin}},
+                                     separators=(",", ":"))]
     if Path(onek[-1]).suffix.lower() in (".cmd", ".bat"):
         metin = _cmd_guvenli(metin)
     return [*cmd, "-p", _sigdir(metin, _istem_siniri(onek))], None
@@ -333,6 +351,16 @@ def _olay_isle(arac, olay, durum):
         hata = olay.get("error")
         hata = hata.get("message") if isinstance(hata, dict) else (hata or olay.get("message"))
         durum["hata"] = str(hata or olay.get("type"))
+    elif arac == "agy" and isinstance(olay.get("step_update"), dict):
+        adim = olay["step_update"]
+        bilgi = adim.get("tool_info") if isinstance(adim.get("tool_info"), dict) else {}
+        hata = bilgi.get("error") if isinstance(bilgi.get("error"), dict) else {}
+        komut = (bilgi.get("parameters") or {}).get("CommandLine")
+        # Reddedilen komut ya izin hatasıyla ya da çıktısız biten bir run_command olarak görünür.
+        reddedildi = "permission" in str(hata.get("message", "")) or (
+            bilgi.get("name") == "run_command" and adim.get("state") == "DONE" and "output" not in bilgi)
+        if komut and reddedildi:
+            durum.setdefault("reddedilen_komutlar", []).append(str(komut))
     elif arac == "agy" and olay.get("event") == "result" and isinstance(olay.get("result"), dict):
         sonuc = olay["result"]
         durum["son_metin"] = str(sonuc.get("response") or "")
@@ -340,9 +368,15 @@ def _olay_isle(arac, olay, durum):
             durum["son_metin"] = json.dumps(sonuc["structured_output"], ensure_ascii=False, indent=2)
         if sonuc.get("status") not in (None, "SUCCESS"):
             durum["hata"] = str(sonuc.get("error") or sonuc.get("status"))
-        # agy yazmayı reddettiğinde de SUCCESS dönebilir: reddedilenleri ayrıca göster.
+        # agy bir işlemi reddettiğinde de SUCCESS dönebilir: iş yarım kalmıştır, hata say.
         if sonuc.get("denied_actions"):
             durum["reddedilen"] = sonuc["denied_actions"]
+            komutlar = list(dict.fromkeys(durum.get("reddedilen_komutlar") or []))
+            if komutlar:
+                durum["reddedilen"] = [*sonuc["denied_actions"], {"komutlar": komutlar}]
+            neyi = f" ({'; '.join(komutlar)[:200]})" if komutlar else ""
+            durum.setdefault("hata", f"agy bazı işlemleri reddetti{neyi}; başsız kip izin soramaz, "
+                                     "gerekli komutları --izin ile ver, ör. --izin python3")
         if durum.get("oturum") is None and sonuc.get("conversation_id"):
             durum["oturum"] = sonuc["conversation_id"]
 
@@ -488,9 +522,12 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
     if rol in SALT_OKUR_ROLLER:
         kip = "read-only"
     model = _model(arac, model)
-    if arac == "claude":
+    if arac in ("claude", "agy"):
         sinir = dict(sinir or {})
-        izinler = [*(_ayar_oku().get("claude_izin") or []), *(sinir.get("izin") or [])]
+        izinler = [*(AGY_VARSAYILAN_IZIN if arac == "agy" else ()),
+                   *(_ayar_oku().get(f"{arac}_izin") or []), *(sinir.get("izin") or [])]
+        if arac == "agy" and kip == "read-only":
+            izinler = list(AGY_VARSAYILAN_IZIN)  # okuyan rol yalnız okuyan komutları çalıştırabilir
         sinir["izin"] = list(dict.fromkeys(izinler)) or None
         sinir = {k: v for k, v in sinir.items() if v} or None
     if sema and not Path(sema).is_file():
@@ -503,7 +540,9 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
     if worktree:
         calisma, wt_kok, ana_kok, dal = _worktree_ac(ana, kimlik)
         calisma.mkdir(parents=True, exist_ok=True)
-    metin = _zarf(kimlik, rol, brief, ham)
+    # Başsız agy izinsiz komutta turu bitirir: izin listesini işçiye baştan söyle.
+    komutlar = (sinir or {}).get("izin") if arac == "agy" else None
+    metin = _zarf(kimlik, rol, brief, ham, komutlar)
     (d / "tur-1-brief.md").write_text(metin, encoding="utf-8")
     son = d / "tur-1-son.md"
     meta = {"kimlik": kimlik, "arac": arac, "model": model, "kip": kip, "rol": rol, "dizin": str(calisma),
@@ -653,6 +692,8 @@ def cmd_ayar(a):
         ayar["max_derinlik"] = max(1, a.max_derinlik)
     if a.claude_izin is not None:
         ayar["claude_izin"] = [i for i in a.claude_izin if i.strip()]
+    if a.agy_izin is not None:
+        ayar["agy_izin"] = [i for i in a.agy_izin if i.strip()]
     AYAR.write_text(json.dumps(ayar, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(ayar, ensure_ascii=False))
     return 0
@@ -865,6 +906,8 @@ def parser():
     s.add_argument("--max-derinlik", type=int, help="iç içe devretme sınırı (varsayılan 1: işçi devredemez)")
     s.add_argument("--claude-izin", nargs="*", metavar="KURAL",
                    help='claude işçisinin yazma kipinde hep çalıştırabileceği komutlar, ör. "Bash(npm test:*)"; boş = temizle')
+    s.add_argument("--agy-izin", nargs="*", metavar="KURAL",
+                   help='agy işçisinin yazma kipinde hep çalıştırabileceği komutlar, ör. python3 veya "command(npm)"; boş = temizle')
     s.set_defaults(f=cmd_ayar)
 
     s = alt.add_parser("kontrol", help="araçlar, sürümler, modeller")
@@ -889,7 +932,7 @@ def parser():
     s.add_argument("--butce-usd", type=float, help="claude: en çok harcama (tahmini, USD)")
     s.add_argument("--max-tur", type=int, help="claude: en çok ajan turu")
     s.add_argument("--izin", action="append", metavar="KURAL",
-                   help='claude: bu iş için izinli araç/komut, ör. "Bash(python3 -m pytest:*)" (tekrarlanabilir)')
+                   help='claude/agy: bu iş için izinli komut, ör. claude "Bash(python3 -m pytest:*)", agy python3 (tekrarlanabilir)')
     s.set_defaults(f=cmd_calistir)
 
     s = alt.add_parser("devam", help="aynı işçi oturumuna mesaj gönder")

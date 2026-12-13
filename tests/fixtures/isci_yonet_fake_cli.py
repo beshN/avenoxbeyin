@@ -65,7 +65,16 @@ else:
     bas({"step_update": {"step_type": "tool", "tool_name": "write_file"}, "conversation_id": "agy-oturum"})
     sonuc = {"status": "SUCCESS", "response": yanit, "conversation_id": "agy-oturum"}
     if mod == "red":
-        sonuc["denied_actions"] = [{"tool": "write_file", "path": "isci.txt"}]
+        # Gerçek agy: reddedilen komut bir step_update hatasında görünür, sonuçta yalnız özeti vardır.
+        bas({"step_update": {"step_type": "tool", "state": "ERROR", "tool_info": {
+            "name": "run_command", "parameters": {"CommandLine": "rm -rf build"},
+            "error": {"type": "TOOL_ERROR", "message": "permission check failed for command"}}}})
+        # Bazen de çıktısız "DONE" görünür; başarılı komutun ise çıktısı vardır.
+        bas({"step_update": {"step_type": "tool", "state": "DONE", "tool_info": {
+            "name": "run_command", "parameters": {"CommandLine": "pytest -q"}, "output": "1 passed"}}})
+        bas({"step_update": {"step_type": "tool", "state": "DONE", "tool_info": {
+            "name": "run_command", "parameters": {"CommandLine": "ls && git status"}}}})
+        sonuc["denied_actions"] = [{"action": "command", "display_name": "Bash"}]
     if mod == "hata":
         sonuc = {"status": "ERROR", "error": "kota doldu", "conversation_id": "agy-oturum"}
     bas({"event": "result", "result": sonuc})

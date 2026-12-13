@@ -187,7 +187,34 @@ class CalistirTest(Base):
         os.environ["FAKE_MOD"] = "red"
         kod, out, _ = self.cli("calistir", "--arac", "agy", "--dizin", str(self.proj), stdin="yaz\n")
         self.assertIn("REDDEDILEN_ISLEMLER", out)
-        self.assertIn("write_file", out)
+        self.assertEqual(kod, 1)
+        self.assertIn("HATA: agy bazı işlemleri reddetti (rm -rf build; ls && git status)", out)
+
+    def test_text_given_instead_of_file_is_a_clear_error(self):
+        kod, out, err = self.cli("danis", "--dizin", str(self.proj), "--araclar", "codex", "--soru", "x*x mi x**2 mi?")
+        self.assertEqual(kod, 2)
+        self.assertIn("dosya yolu bekler", err)
+        self.assertEqual(self.calls(), [])
+
+    def test_agy_izin_becomes_session_settings(self):
+        self.cli("ayar", "--agy-izin", "python3")
+        self.cli("calistir", "--arac", "agy", "--dizin", str(self.proj), "--izin", "command(npm)", stdin="x\n")
+        args = self.calls()[-1]["args"]
+        ayar = json.loads(args[args.index("--settings") + 1])
+        varsayilan = ["command(git status)", "command(git diff)", "command(git log)", "command(ls)", "command(pwd)"]
+        istem = args[args.index("-p") + 1]
+        self.assertIn("Yalnız şu kabuk komutları izinli: git status, git diff, git log, ls, pwd, python3, command(npm)", istem)
+        # toolPermission sabit: kullanıcının kayıtlı "always-proceed" ayarı işçiye geçmez.
+        self.assertEqual(ayar, {"toolPermission": "request-review",
+                                "permissions": {"allow": [*varsayilan, "command(python3)", "command(npm)"]}})
+        self.assertIn("--disable-slash-commands", args)
+        self.cli("calistir", "--arac", "agy", "--dizin", str(self.proj), "--rol", "inceleyici", stdin="x\n")
+        args = self.calls()[-1]["args"]
+        self.assertEqual(json.loads(args[args.index("--settings") + 1])["permissions"]["allow"], varsayilan)
+        self.cli("ayar", "--agy-izin")
+        self.cli("calistir", "--arac", "agy", "--dizin", str(self.proj), stdin="x\n")
+        args = self.calls()[-1]["args"]
+        self.assertEqual(json.loads(args[args.index("--settings") + 1])["permissions"]["allow"], varsayilan)
 
     def test_worker_failures_give_nonzero_exit_and_reason(self):
         os.environ["FAKE_MOD"] = "hata"

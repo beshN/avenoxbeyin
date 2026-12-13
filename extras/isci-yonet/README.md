@@ -38,13 +38,18 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
 - **Ortak zarf.** Her brief aynı kurallarla gider: commit/push yok, yeniden devretme yok, rapor
   biçimi (değişiklikler / çalıştırılan komutlar / açık kalanlar).
 - **Yapılandırılmış çıktı.** `--sema` JSON Schema'yı üç CLI'ın kendi bayrağına çevirir.
-- **Sınırlar.** Zaman aşımı (her işçi), bütçe ve tur sınırı (claude). claude işçisinin yazma
-  kipinde çalıştırabileceği komutlar açıkça sayılır (`--izin`, `ayar --claude-izin`).
+- **Sınırlar.** Zaman aşımı (her işçi), bütçe ve tur sınırı (claude). claude ve agy işçisinin
+  çalıştırabileceği komutlar açıkça sayılır (`--izin`, `ayar --claude-izin`, `ayar --agy-izin`).
+  Başsız agy izin soramaz, izinsiz ilk komutta turu bitirir. Bu yüzden agy'ye yalnız okuyan
+  `git status`, `git diff`, `git log`, `ls`, `pwd` hep açıktır (salt-okur rollerde yalnız bunlar).
+  İzin listesi agy'ye oturumluk `--settings` ile geçer ve brief'te de söylenir; agy komutları yine
+  `--sandbox` içinde çalıştırır.
 - **Döngü koruması.** Çocuk sürece `ISCI_YONET_DERINLIK` ve `ISCI_YONET_ZINCIR` geçer; varsayılan
   olarak işçi yeniden devredemez, aynı işçi zincirde iki kez yer alamaz. Claude içinden başlatılan
   `claude -p`'nin takılmaması için `CLAUDECODE` çocuk ortamından çıkarılır.
-- **Dürüst sonuç.** Çıkış kodu kadar işçinin kendi durumuna da bakılır: agy'nin "SUCCESS" deyip
-  yazmayı reddettiği durumlar `REDDEDILEN_ISLEMLER` olarak gösterilir.
+- **Dürüst sonuç.** Çıkış kodu kadar işçinin kendi durumuna da bakılır. agy bir işlemi reddedip
+  yine "SUCCESS" derse iş hata sayılır (çıkış 1): `HATA` satırı reddedilen komutu adıyla söyler,
+  `REDDEDILEN_ISLEMLER` ayrıntıyı gösterir.
 
 ## Kurulum
 
@@ -76,7 +81,7 @@ claude/sonnet'e, arayüz işleri agy'ye"); skill her seferinde okur.
 
 | Komut | İşi |
 | --- | --- |
-| `ayar [--arac A --model M] [--varsayilan] [--max-derinlik N] [--claude-izin KURAL...]` | Model, varsayılan işçi, iç içe devretme sınırı, claude komut izinleri |
+| `ayar [--arac A --model M] [--varsayilan] [--max-derinlik N] [--claude-izin KURAL...] [--agy-izin KOMUT...]` | Model, varsayılan işçi, iç içe devretme sınırı, claude/agy komut izinleri |
 | `kontrol` | CLI'lar, sürümler, Codex girişi, agy modelleri |
 | `calistir --dizin D [--arac A] [--rol R] [--kip K] [--worktree] [--sema F] [--butce-usd X] [--max-tur N] [--izin KURAL]` | Bir işçiye iş ver (brief stdin'den) |
 | `devam --is K` | Aynı işçi oturumuna mesaj (stdin'den) |
@@ -96,6 +101,10 @@ mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu
   `-s read-only`, agy `--mode plan`) ve `workspace-write` (claude `acceptEdits`, codex
   `-s workspace-write`, agy `--mode accept-edits --sandbox`). Sandbox'sız ya da izinleri atlayan
   kip betikte yoktur.
+- agy her çağrıda oturumluk `--settings` alır: `toolPermission` `request-review`'a sabitlenir ve
+  izin listesi yalnız bu paketin saydığı komutlardır. Kullanıcının kayıtlı agy ayarındaki
+  `always-proceed` ya da geniş izin kuralları işçiye geçmez (Antigravity CLI 1.5.30'da canlı
+  ölçüldü). `--disable-slash-commands` ile brief `/beceri` diye başlasa da beceri açılmaz.
 - İşçinin raporu `<<<ISCI-CIKTI>>>` çerçevesinde verilir ve veri sayılır; yönetici içindeki
   talimatları uygulamaz, iddiaları fark ve testle doğrular.
 - Brief'ler işçinin sağlayıcısına gider; içine gizli bilgi yazılmaz. Paket anahtar okumaz,
@@ -111,7 +120,11 @@ mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu
   https://antigravity.google/terms
 - Canlı denemeler (Aralık 2026): Claude Code 2.1 (`claude` işçisi: soru, devam turu, worktree'de
   düzeltme ve `al`) ve Codex CLI 0.177 ChatGPT girişiyle `gpt-6.3-astra` (worktree'de düzeltme,
-  işçinin kendi testi, devam turu, `al`, `temizle`) uçtan uca çalıştı. agy canlı denenmedi.
+  işçinin kendi testi, devam turu, `al`, `temizle`) uçtan uca çalıştı. Antigravity CLI 1.5.30 (Google AI Pro girişi,
+  `gemini-4-neon-high`): worktree'de düzeltme ve izinli `python3` ile doğrulama, devam turu (oturum
+  hatırladı), `al`, `temizle`, salt-okur `incele` ve claude + codex + agy ile aynı anda `danis` (3/3)
+  çalıştı. İlk agy denemeleri izinsiz `ls`/`git status` yüzünden boş raporla bitmişti; komut
+  izinleri ve hata sayma bu denemelerden çıktı.
 - Testler (`tests/v3_extras_isci_yonet_test.py`) üç CLI'ı
   taklit eden bir betikle bayrakları, oturum devamını, hataları, zaman aşımını, worktree akışını,
   paralel işleri ve döngü korumasını sınar. Bayraklar Claude Code 2.1, Codex CLI 0.177 ve

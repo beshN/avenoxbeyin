@@ -73,6 +73,10 @@ Her devretme kullanıcının kotasını/parasını harcar: `danis` ve `incele` i
    - claude işçisi yazma kipinde dosya düzenler ama izin verilmeyen komutu çalıştıramaz. Test
      çalıştırması gerekiyorsa komutu dar tut: `--izin "Bash(python3 -m pytest:*)"`. Kalıcı liste:
      `ayar --claude-izin "Bash(npm test:*)"`. Geniş izin (`Bash(*)`) verme.
+   - agy işçisi başsız kipte izin soramaz; izinsiz ilk komutta turu boş raporla bitirir (iş HATA
+     sayılır, reddedilen komut adıyla yazılır). Okuyan git komutları, `ls`, `pwd` hep açıktır.
+     Testi çalıştırması gerekiyorsa komutu ver: `--izin python3` ya da `--izin "command(npm test)"`.
+     Kalıcı liste: `ayar --agy-izin python3`. Reddedilirse aynı işi gerekli izinle yeniden başlat.
    - Uzun işleri arka planda çalıştır; aynı klasörde iki yazan işçiyi aynı anda çalıştırma.
 4. **Doğrula.** `degisen_dosyalar` ve `git diff`'e kendin bak, bitti tanımındaki testi kendin
    çalıştır. `REDDEDILEN_ISLEMLER` satırı varsa işçi başarı dese de o işlemler yapılmamıştır.
