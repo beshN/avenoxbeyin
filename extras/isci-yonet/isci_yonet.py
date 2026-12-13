@@ -3029,6 +3029,7 @@ def dongu_yurut(dd, v):
                 kapi_gecti = durum == "gecti"
                 kayit["dogrulama"] = {k: (kapi or {}).get(k) for k in ("komut", "cikis_kodu", "gecti", "sure",
                                                                          "cikti_yolu", "zaman_asimi", "hata")}
+                _dongu_yaz(dd, v)  # inceleme sürerken `dongu` kapının sonucunu göstersin
             else:
                 kapi_gecti = True
             fark = _fark_imzasi(meta)

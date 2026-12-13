@@ -17,11 +17,13 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
         isci_yonet.py ──┬─ calistir/devam  tek iş, aynı işçi oturumunda düzeltme turu
                         ├─ --arka + bekle  uzun iş arka planda; durum / iptal
                         ├─ danis           aynı soru 2-3 modele, salt okuma (ikinci görüş)
-                        ├─ incele          git farkı başka model(ler)e, salt okuma
+                        ├─ incele          git farkı başka model(ler)e, şemalı karar, birleşik bulgular
+                        ├─ dogrula         test komutunu betik çalıştırır (işçinin "geçti"si değil)
+                        ├─ uygula-incele   yaz → doğrula → başka aile inceler → aynı oturuma düzelt
                         └─ paralel         bağımsız işler ayrı git worktree'lerde aynı anda
           │ son mesaj, değişen dosyalar, reddedilen işlemler, maliyet
           ▼
-        yönetici: git diff + testler ──> al (worktree'den uygula) ──> kabul / reddet (Beyin makbuzu)
+        yönetici: git diff + dogrula ──> al --kapi (worktree'den uygula) ──> kabul / reddet (Beyin makbuzu)
 ```
 
 ## Ne sağlar
@@ -39,6 +41,40 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
 - **Ortak zarf.** Her brief aynı kurallarla gider: commit/push yok, yeniden devretme yok, rapor
   biçimi (değişiklikler / çalıştırılan komutlar / açık kalanlar).
 - **Yapılandırılmış çıktı.** `--sema` JSON Schema'yı üç CLI'ın kendi bayrağına çevirir.
+- **Doğrulama kapısı.** `calistir --dogrula "KOMUT"` (ya da depo için bir kez `ayar --dogrula "KOMUT"
+  --dizin D`; deponun kök yoluna kaydedilir) işçi başarıyla bitince komutu **betiğin kendisine**
+  işin klasöründe (worktree) çalıştırtır: zaman aşımıyla (`--dogrula-zaman-asimi`, varsayılan 900 sn),
+  çıktı iş klasöründe `dogrulama-N.txt`, sonuç `meta.json` ve `sonuc.json`'da (`dogrulama`: komut,
+  cikis_kodu, sure, cikti_yolu, tur). Özet `DOGRULAMA: GECTI/KALDI` ve kaldıysa son satırları gösterir;
+  işçi başarılı ama doğrulama kaldıysa çıkış 1. Kapı turun parçasıdır: `--arka`'da `bekle` onu da bekler.
+  Sonradan `dogrula --is K [--komut ...]` (0 geçti, 1 kaldı). Komut kabukla çalışır; bu yüzden yalnız
+  yöneticinin ya da kullanıcının verdiği komut çalışır, işçinin raporundan komut alınmaz.
+- **`al` kapısı.** Son doğrulama açıkça kaldıysa `al` reddeder (`--zorla` ile geçer). Doğrulama hiç
+  çalışmadıysa, son turdan önce çalıştıysa ya da son tur işi yapandan farklı bir işçiye
+  incelettirilmediyse `al` uyarır; `al --kapi` bunları da ret sayar. Gerekçe: kaydedilmiş bir başarısızlık
+  somut bir işarettir, yokluğu değildir; eski davranış (uyarıyla uygula) korunur.
+- **Yapılandırılmış inceleme.** `incele` inceleyicilere paketteki `inceleme.schema.json`'u verir:
+  `karar` (`onay`, `degisiklik_gerekli`, `engel`), `ozet`, `bulgular[]` (`onem` kritik/onemli/kucuk,
+  `dosya`, `satir`, `aciklama`, `oneri`, `guven` 0-1). Betik bulguları birleştirir (aynı dosya, ±3 satır,
+  benzer açıklama tek bulgu; en yüksek önem kalır, bulan inceleyiciler yazılır), farkta olmayan dosyaya
+  ait bulguları düşer (sayısı söylenir, `--json`'da `dusulen`) ve tek tablo basar; şemaya uymayan yanıt
+  düşmez, ham metniyle gösterilir. `--sert` şüpheci bir tutum ekler. `--serbest` eski serbest metin biçimi.
+  `incele --is K` işin worktree farkını (işin başladığı commit'e göre) inceletir, işi yapan aileyi
+  dışlar (`--ayni-aile` ile kalır) ve kararı işin kaydına yazar (`al` bunu okur).
+- **Büyük fark kesilmez.** Fark inceleyicinin istem sınırını aşarsa (claude/codex 80 bin karakter, agy
+  komut satırı sınırı) metin gönderilmez: dosya listesi ve temel referans verilir, inceleyici farkı
+  `git diff <temel>` ile kendisi okur (agy'de `git diff` hep izinli; claude inceleyiciye yalnız
+  `Bash(git diff:*)` ve `Bash(git status:*)` açılır).
+- **`uygula-incele` döngüsü.** Yazar worktree'de yazar → betik doğrular → kaldıysa inceleme atlanır,
+  geçtiyse yazardan farklı aileden inceleyici (varsayılan: kurulu ilk başka işçi; `--inceleyici b,c`)
+  şemalı karar verir → doğrulama kaldıysa ya da `kritik`/`onemli` bulgu varsa çıktının sonu ve bulgular
+  aynı yazar oturumuna `devam` ile gider. Durur: geçti, `--max-tur` (varsayılan 3), ilerleme yok (aynı
+  doğrulama çıktısı ve aynı engelleyen bulgular iki tur üst üste ya da fark değişmedi), yazar reddi ya da
+  hatası, `--butce-usd`/`--max-token`, `dongu --iptal`. **Hiçbir zaman `al` yapmaz**; sonunda tur
+  tablosu ve yöneticinin çalıştıracağı `al --kapi`, `kabul`, `temizle` komutları basılır. Geçmiş
+  `~/.isci-yonet/donguler/<döngü>/dongu.json`'da (turlar, doğrulama, kararlar, düzeltme mesajları,
+  harcama). `--arka` döngüyü ayrık bir koşucuda başlatır; `dongu --id L --bekle 540` (0 geçti, 1 durdu,
+  3 sürüyor, 4 koşucu ölmüş), `dongu --id L --iptal`, `dongu` (liste).
 - **Sınırlar.** Zaman aşımı (her işçi), bütçe ve tur sınırı (claude). claude ve agy işçisinin
   çalıştırabileceği komutlar açıkça sayılır (`--izin`, `ayar --claude-izin`, `ayar --agy-izin`).
   Başsız agy izin soramaz, izinsiz ilk komutta turu bitirir. Bu yüzden agy'ye yalnız okuyan
@@ -115,9 +151,13 @@ claude/sonnet'e, arayüz işleri agy'ye"); skill her seferinde okur.
 | `iptal --is K` | Çalışan işi durdur (işçinin süreç ağacıyla) |
 | `devam --is K` | Aynı işçi oturumuna mesaj (stdin'den) |
 | `danis --dizin D [--araclar a,b] [--model a=m]` | Aynı soruyu işçilere sor, salt okuma |
-| `incele --dizin D [--araclar a,b] [--temel REF] [--odak METIN]` | Farkı inceletir, salt okuma |
+| `incele (--dizin D \| --is K) [--araclar a,b] [--temel REF] [--odak METIN] [--sert] [--serbest]` | Farkı inceletir (salt okuma), şemalı karar, birleşik bulgu tablosu |
+| `dogrula --is K [--komut KOMUT] [--zaman-asimi SN]` | Doğrulama komutunu işin klasöründe çalıştır (0 geçti, 1 kaldı) |
+| `calistir ... --dogrula KOMUT`, `ayar --dogrula KOMUT --dizin D` | İşçi bitince doğrula (iş için / depo için) |
+| `uygula-incele --dizin D --arac A [--inceleyici B,C] [--dogrula KOMUT] [--max-tur 3] [--butce-usd X] [--max-token N] [--sert] [--arka]` | Yaz → doğrula → incele → aynı oturuma düzelt döngüsü; `al` yapmaz |
+| `dongu [--id L] [--bekle SN] [--iptal]` | Döngüleri listele, durumunu göster, bekle, durdur |
 | `paralel --dizin D --plan plan.json` | Plandaki işleri paralel, yazanlar ayrı worktree'de |
-| `al --is K` / `temizle --is K [--dal-sil]` | Worktree işini ana klasöre uygula / kaldır |
+| `al --is K [--kapi] [--zorla] [--onizle]` / `temizle --is K [--dal-sil]` | Worktree işini ana klasöre uygula (kapı denetimiyle) / kaldır |
 | `kullanim [--gun N]` | İşçi/model başına token toplamı, son bilinen kota limitleri |
 | `kabul --is K [--kanit METIN...] [--not METIN] [--link URL]` | Doğruladığın sonucu kabul et, Beyin'e makbuz yaz |
 | `reddet --is K --neden METIN` | Sonucu reddet, nedenini Beyin'e yaz |
@@ -192,6 +232,9 @@ mesajı, `meta.json` (işçi, model, kip, rol, durum, oturum kimliği, çıkış
   codex işçisiyle 0,1 sn içinde döndü; `durum` ve `bekle` özeti verdi. claude turunun token'ları,
   liste fiyatı tahmini ve `rate_limit_event`'i, codex turunun token'ları ve rollout dosyasından 5 saatlik
   ve haftalık kota yüzdesi kaydedildi.
+  `uygula-incele --arka` (Linux, Aralık 2026): codex `gpt-6.3-astra` yazar, claude inceleyici,
+  kapı `python3 -m unittest -q`; ilk turda kapı geçti, claude şemalı kararla `onay` ve bir `kucuk` bulgu
+  verdi, döngü 24 sn'de `gecti` ile durdu ve `al` yapmadı; `al --kapi --onizle` geçti.
   izinleri ve hata sayma bu denemelerden çıktı.
 - Testler (`tests/v3_extras_isci_yonet_test.py`, Beyin bağlantısı için
   `tests/v3_extras_isci_yonet_beyin_test.py` gerçek bir test kasasıyla) üç CLI'ı
@@ -200,6 +243,14 @@ mesajı, `meta.json` (işçi, model, kip, rol, durum, oturum kimliği, çıkış
   Antigravity belgelerine göredir; agy'nin `--mode` değerleri sürüme göre değişebilir
   (`agy --help` ile karşılaştır).
 - Codex'in Linux sandbox'ı kullanıcı ad alanı olmayan konteynerlerde çalışmayabilir.
+- Codex'in yerleşik inceleyicisi (`codex exec review --uncommitted|--base`) kullanılmaz: 0.177'de
+  `--output-schema` "review ile desteklenmez" ve `-s` (sandbox) bayrağı yoktur. Codex inceleyici normal
+  `codex exec -s read-only --output-schema` yolundan şemalı karar verir.
+- Bulgu birleştirme sezgiseldir (dosya, ±3 satır, metin benzerliği): aynı sorunu çok farklı sözlerle
+  anlatan iki inceleyici iki satır olarak görünebilir. "İlerleme yok" da aynı ölçüyü ve doğrulama
+  çıktısının sayıları atılmış son satırlarını kullanır.
+- Döngü bütçesi yalnız işçilerin bildirdiğine dayanır: `--butce-usd` yalnız claude'un liste fiyatı
+  tahminini görür; `--max-token` her işçide çalışır. Sınır tur bittikten sonra denetlenir.
 - agy brief'i komut satırı argümanı olarak alır. Komut satırı sınırını aşan brief (ör. büyük bir
   `incele` farkı) kısaltılır ve sonuna bunu söyleyen bir not eklenir: Linux/macOS'ta yaklaşık 25 bin,
   Windows'ta 28 bin, `.cmd` sarmalayıcısında 6 bin karakter. Windows'ta `.cmd` sarmalayıcısında
