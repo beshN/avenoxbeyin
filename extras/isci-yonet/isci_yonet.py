@@ -540,6 +540,8 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
         raise Hata(f"şema dosyası yok: {sema}")
     sema = str(Path(sema).resolve()) if sema else None
     kimlik = _yeni_kimlik(etiket)
+    beyin_eki = _beyin_is_oncesi(kimlik, arac, ana, ham)  # Beyin: proje kuralları, --gorev sahiplenme
+    brief = beyin_eki["onsoz"] + brief
     d = ISLER / kimlik
     d.mkdir(parents=True)
     calisma, dal, wt_kok, ana_kok = ana, None, None, None
@@ -557,6 +559,8 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
             "git_head_once": _git(calisma, "rev-parse", "HEAD"), "tur": 1, "derinlik": _derinlik() + 1,
             "ust_is": os.environ.get("ISCI_YONET_UST_IS") or None, "zincir": [*_zincir(), arac],
             "sema": sema, "sinir": sinir or None, "surum": SURUM}
+    if beyin_eki["meta"]:
+        meta["beyin"] = beyin_eki["meta"]
     _meta_yaz(d, meta)
     cmd, girdi = _komut(arac, onek, model, kip, calisma, None, metin, son, zaman_asimi, sema, sinir)
     kod, durum = _kos(arac, cmd, girdi, calisma, d, 1, son, zaman_asimi, kimlik)
@@ -564,6 +568,7 @@ def is_baslat(arac, dizin, brief, *, model=None, kip="workspace-write", rol="uyg
                  "hata": durum.get("hata"), "reddedilen": durum.get("reddedilen"),
                  "maliyet_usd": durum.get("maliyet_usd")})
     _meta_yaz(d, meta)
+    _beyin_is_sonrasi(d, meta)
     return meta, son
 
 
@@ -922,6 +927,608 @@ def cmd_goster(a):
     return 0
 
 
+# ---------------------------------------------------------------- Beyin (hafıza) bağlantısı
+# Yönetici, doğruladığı sonucu Beyin'e kaydeder (kabul/reddet), işçiye kasadaki kuralları taşır
+# (PROJE KURALLARI) ve isterse işi bir Beyin görevine bağlar (calistir --gorev). Hepsi kasanın kendi
+# beyin.py'si üzerinden yapılır: bu paket kasaya dosya yazmaz, proje klasörüne hiç yazmaz. İşçi
+# süreçleri BEYIN_V3_SKIP=1 ile çalışır ve Beyin'e hiçbir şey yazmaz; kayıt yalnız yöneticinin işidir.
+
+KURAL_SINIRI = 4000  # işçiye giden PROJE KURALLARI bölümünün üst sınırı (karakter)
+YONETICILER = ("claude", "codex", "antigravity")
+_BEYIN_YEREL = threading.local()  # calistir --gorev/--kuralsiz seçenekleri (yalnız ana iplik)
+
+# Kasada çalışır (ayrı süreç, -I): kural dosyalarını Beyin'in kendi kurallarıyla seçer ve süzer.
+#  - proje: Kapı bağı (kapi.json) ya da kasa içi proje klasörü (resolve_active_project)
+#  - proje Kurallar.md: açılış bağlamının aradığı yerler (project_rule_record ile aynı sıra)
+#  - gizlilik: _withheld_sources (visibility: private, private/gizli, tags: private, untrusted,
+#    hariç tutulan klasör, okunamayan kaynak); şüphede dosya gönderilmez
+#  - genel Kurallar.md: yalnız kapsamsız ve bu projenin [kapsam: ...] kuralları (filter_scoped_rules)
+_KURAL_YARDIMCISI = r'''
+import importlib.util, json, sys
+from pathlib import Path
+sys.dont_write_bytecode = True
+girdi = json.loads(sys.stdin.read())
+kasa = Path(girdi["kasa"]).resolve()
+betikler = kasa / ".claude" / "scripts"
+spec = importlib.util.spec_from_file_location("isci_yonet_beyin_giris", kasa / "beyin.py")
+giris = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(giris)
+giris._guard_scripts_folder(betikler)
+cli = giris.load_cli(betikler)
+try:
+    ham = giris.read_runtime_pin(kasa).get("state")
+except Exception:
+    ham = None
+if isinstance(ham, str) and ham and Path(ham).expanduser().is_absolute():
+    durum = cli.resolve_state(kasa, Path(ham))
+else:
+    durum = cli.default_state(kasa)
+import beyin_v3_companion as comp
+from beyin_v3 import _path_redirected
+from beyin_v3_projects import candidate_project_folders, read_project_scopes, resolve_active_project, _scope_key
+from beyin_v3_sync import parse
+cikti = {"proje": None, "proje_kaynagi": None, "parcalar": [], "gizlenen": []}
+dizin = str(Path(girdi["dizin"]).resolve())
+proje = None
+try:
+    import beyin_v3_kapi as kapi
+    bag = kapi.linked_root([dizin], kasa, kapi.read_links(durum, kasa))
+    if bag:
+        proje, cikti["proje_kaynagi"] = bag["project"], "kapi"
+except Exception:
+    pass
+if proje is None:
+    proje = resolve_active_project(kasa, dizin)
+    if proje:
+        cikti["proje_kaynagi"] = "kasa"
+cikti["proje"] = proje
+
+def proje_kural_dosyasi(proje):
+    adaylar = []
+    try:
+        kapsam = read_project_scopes(kasa)
+        for klasor, ad in (kapsam or {}).get("folders", []):
+            if _scope_key(ad) == _scope_key(proje):
+                adaylar.append(comp.project_rule_directory(kasa, klasor))
+    except Exception:
+        pass
+    for ust in ("projects", "Projeler", "projeler", *candidate_project_folders(kasa)):
+        adaylar.append(comp.project_rule_directory(kasa, ust + "/" + proje))
+    for klasor in adaylar:
+        if klasor is None:
+            continue
+        for ad in ("Kurallar.md", ".rules.md", "rules.md"):
+            yol = klasor / ad
+            if any(_path_redirected(p) for p in (yol, *yol.parents) if p != kasa and p.is_relative_to(kasa)):
+                continue
+            if yol.is_file() and not yol.is_symlink():
+                return yol.resolve().relative_to(kasa).as_posix()
+    return None
+
+kaynaklar = []
+if proje and "/" not in proje and "\\" not in proje and ".." not in proje:
+    yol = proje_kural_dosyasi(proje)
+    if yol:
+        kaynaklar.append(("proje", yol))
+hedef = comp.directory(kasa)
+if hedef is not None and (hedef / "Kurallar.md").is_file():
+    kaynaklar.append(("genel", (hedef / "Kurallar.md").relative_to(kasa).as_posix()))
+gizli = comp._withheld_sources(kasa, durum, [y for _, y in kaynaklar])
+for tur, yol in kaynaklar:
+    if yol in gizli:
+        cikti["gizlenen"].append(yol)
+        continue
+    metin = (kasa / yol).read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+    if metin.startswith("---"):
+        metin = parse(metin)[1]  # ön bilgi (frontmatter) işçiye gitmez
+    metin = comp.without_v2_window(metin)
+    if tur == "genel":
+        # Proje yoksa başka projelerin kapsamlı kuralları da gitmez: yalnız kapsamsız kurallar.
+        metin = comp.filter_scoped_rules(metin, active_project=proje or "\x00isci-yonet-kapsam-yok")
+    if not any(comp.RULE.match(s) for s in metin.splitlines()):
+        continue  # kural maddesi yok (ör. şablonun açıklama metni)
+    cikti["parcalar"].append({"tur": tur, "kaynak": yol, "metin": metin.strip(),
+                              "nedensiz": comp.without_reasons(metin).strip()})
+print(json.dumps(cikti, ensure_ascii=False))
+'''
+
+
+def _beyin_kasasi_mi(yol):
+    try:
+        yol = Path(yol).expanduser()
+        return (yol / "beyin.py").is_file() and (yol / ".beyin-version").is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def _beyin_kasa(acik=None, dizin=None):
+    """Beyin kasasının mutlak yolu ya da None. Sıra: --kasa, ISCI_YONET_KASA, BEYIN_VAULT, `ayar --kasa`,
+    bu betiğin kurulu olduğu kasa (`<kasa>/.agents/skills/isci-yonet/`), --dizin'in içinde olduğu kasa.
+    Kapı'lı proje klasörü kasanın dışındadır; paket kasaya kurulu olduğu için kasa yine bulunur."""
+    for aday in (acik, os.environ.get("ISCI_YONET_KASA"), os.environ.get("BEYIN_VAULT"), _ayar_oku().get("kasa")):
+        if aday:
+            return str(Path(aday).expanduser().resolve()) if _beyin_kasasi_mi(aday) else None
+    for baslangic in (Path(__file__).resolve().parent, Path(dizin).expanduser() if dizin else None):
+        if baslangic is None:
+            continue
+        try:
+            baslangic = baslangic.resolve()
+        except (OSError, RuntimeError):
+            continue
+        for ust in (baslangic, *baslangic.parents):
+            if _beyin_kasasi_mi(ust):
+                return str(ust)
+    return None
+
+
+def _beyin_cagir(kasa, args, girdi=None, zaman_asimi=180):
+    """Kasanın beyin.py'sini JSON kipinde çalıştırır. (çıkış_kodu, veri, hata_metni) döndürür; hiç
+    istisna atmaz. Kasada çalışır: Beyin komutları belgelerde de kasa klasöründen çağrılır."""
+    cmd = [sys.executable, str(Path(kasa) / "beyin.py"), "--json", *args]
+    try:
+        r = subprocess.run(cmd, cwd=str(kasa), input=girdi, capture_output=True, env=cocuk_ortami(), text=True,
+                           encoding="utf-8", errors="replace", timeout=zaman_asimi)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, None, f"beyin.py çalıştırılamadı: {e}"
+    veri = None
+    for akis in (r.stdout, r.stderr):
+        try:
+            veri = json.loads(akis)
+            break
+        except ValueError:
+            continue
+    hata = None
+    if r.returncode != 0:
+        hata = (veri.get("message") or veri.get("error")) if isinstance(veri, dict) else None
+        hata = str(hata or (r.stderr or r.stdout).strip()[-400:] or f"çıkış kodu {r.returncode}")
+    return r.returncode, veri, hata
+
+
+def _yonetici(arg):
+    """Makbuzun --harness değeri: yöneticinin (bu betiği çağıran istemcinin) adı."""
+    deger = arg or os.environ.get("ISCI_YONET_YONETICI")
+    if deger:
+        deger = "antigravity" if deger == "agy" else deger
+        return deger if deger in YONETICILER else None
+    if os.environ.get("CLAUDECODE") == "1" or os.environ.get("CLAUDE_CODE_ENTRYPOINT") \
+            or os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        return "claude"
+    if os.environ.get("CODEX_THREAD_ID"):  # Codex bunu araç alt süreçlerine verir
+        return "codex"
+    if os.environ.get("ANTIGRAVITY_CONVERSATION_ID"):
+        return "antigravity"
+    return None
+
+
+def _kurallar_acik_mi():
+    deger = _ayar_oku().get("kurallar")
+    return deger != "kapali"  # varsayılan açık: kasa bulunduysa kurallar işçiye gider
+
+
+def kural_onsozu(kasa, dizin, sinir=KURAL_SINIRI):
+    """(önsöz_metni, bilgi) döndürür. Önsöz brief'in başına eklenir; boşsa kural yoktur. Hata olursa
+    önsöz boştur ve bilgi["hata"] nedeni söyler: kurallar gönderilemedi diye iş durmaz."""
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", _KURAL_YARDIMCISI], cwd=str(kasa),
+                           input=json.dumps({"kasa": str(kasa), "dizin": str(dizin)}), capture_output=True,
+                           env=cocuk_ortami(), text=True, encoding="utf-8", errors="replace", timeout=120)
+        veri = json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        veri = None
+        r = None
+    if not isinstance(veri, dict):
+        neden = ((r.stderr or "").strip().splitlines() or ["?"])[-1][:200] if r is not None else "zaman aşımı"
+        return "", {"kasa": str(kasa), "hata": f"kurallar okunamadı ({neden})"}
+    bilgi = {"kasa": str(kasa), "proje": veri.get("proje"), "proje_kaynagi": veri.get("proje_kaynagi"),
+             "kaynaklar": [], "gizlenen": veri.get("gizlenen") or [], "kisaltildi": False}
+    parcalar = veri.get("parcalar") or []
+    if not parcalar:
+        return "", bilgi
+    bas = ("--- PROJE KURALLARI (Beyin) ---\n"
+           "Kullanıcının Beyin'de kayıtlı kuralları; bunlara uy. Görevle çelişen bir kural varsa raporda açıkça belirt.\n")
+    son = "--- PROJE KURALLARI SON ---\n\n"
+    govde = ""
+    for p in parcalar:  # proje kuralları önce gelir (daha özel)
+        for metin in (p["metin"], p.get("nedensiz") or p["metin"]):
+            blok = f"[kaynak: {p['kaynak']}]\n{metin}\n\n"
+            if len(bas) + len(govde) + len(blok) + len(son) <= sinir:
+                break
+        else:
+            kalan = sinir - len(bas) - len(govde) - len(son)
+            not_ = f"\n[... kısaltıldı; tam metin kasada: {p['kaynak']}]\n\n"
+            if kalan <= len(not_) + 40:
+                bilgi["kisaltildi"] = True
+                break
+            blok = blok[:kalan - len(not_)] + not_
+            bilgi["kisaltildi"] = True
+        govde += blok
+        bilgi["kaynaklar"].append(p["kaynak"])
+    if not govde:
+        return "", bilgi
+    return bas + govde + son, bilgi
+
+
+def _beyin_is_oncesi(kimlik, arac, dizin, ham):
+    """is_baslat'ın Beyin adımı: kurallar önsözü ve (calistir --gorev) görevi sahiplenme.
+    {"onsoz": metin, "meta": {...}} döndürür. Görev alınamazsa Hata atar, iş başlamaz."""
+    secenek = getattr(_BEYIN_YEREL, "secenek", None) or {}
+    meta = {}
+    kasa = None
+    gorev = secenek.get("gorev")
+    if gorev:
+        kasa = _beyin_kasa(secenek.get("kasa"), dizin)
+        if not kasa:
+            raise Hata("--gorev için Beyin kasası bulunamadı. --kasa ya da `ayar --kasa` ver, ya da --gorev'siz çalıştır.")
+        meta["gorev"] = gorev_al(kasa, gorev, arac, kimlik)
+        secenek["alinan"] = (kasa, meta["gorev"])
+    onsoz = ""
+    if not ham and not secenek.get("kuralsiz") and _kurallar_acik_mi():
+        try:
+            kasa = kasa or _beyin_kasa(secenek.get("kasa"), dizin)
+            if kasa:
+                onsoz, meta["kurallar"] = kural_onsozu(kasa, dizin)
+        except Exception as e:  # kurallar eklenemedi diye iş durmaz
+            onsoz, meta["kurallar"] = "", {"kasa": kasa, "hata": f"kurallar okunamadı ({type(e).__name__})"}
+        if meta.get("kurallar"):
+            bilgi = meta["kurallar"]
+            bilgi["karakter"] = len(onsoz)
+            # stderr: stdout işin özetine (ve makine okuyan çıktıya) ayrılmıştır.
+            if onsoz or bilgi.get("hata"):
+                print(f"[{kimlik}] PROJE KURALLARI: " + (bilgi["hata"] if bilgi.get("hata") else
+                      f"{len(onsoz)} karakter eklendi ({', '.join(bilgi['kaynaklar'])})"
+                      + (", kısaltıldı" if bilgi.get("kisaltildi") else "")), file=sys.stderr)
+    return {"onsoz": onsoz, "meta": meta}
+
+
+def _beyin_is_sonrasi(d, meta):
+    """İşçi başarısız biterse sahiplenilen görev bırakılır (kabul edilecek bir sonuç yok)."""
+    gorev = (meta.get("beyin") or {}).get("gorev")
+    if not gorev or meta.get("son_cikis_kodu") == 0:
+        return
+    tamam, metin = gorev_birak(gorev.get("kasa"), gorev, f"İşçi Yönet işi {meta['kimlik']} başarısız bitti")
+    gorev["sonuc" if tamam else "hata"] = metin
+    _meta_yaz(d, meta)
+    print(f"Görev {gorev['id']}: {metin} (işçi başarısız)", file=sys.stderr)
+
+
+# ---- B2: Beyin görevleri (task-update ve expected_revision ile iyimser kilit)
+
+def _gorev_oku(kasa, gorev_id):
+    kod, veri, hata = _beyin_cagir(kasa, ["history", gorev_id])
+    if kod != 0:
+        raise Hata(f"görev {gorev_id} okunamadı: {hata}")
+    if not isinstance(veri, list) or not veri or not isinstance(veri[-1].get("record"), dict):
+        raise Hata(f"görev {gorev_id} kasada yok ya da görünür değil (gizli görevler kullanılamaz).")
+    kayit = veri[-1]["record"]
+    if kayit.get("kind") != "task":
+        raise Hata(f"{gorev_id} bir görev değil.")
+    return kayit
+
+
+def _gorev_guncelle(kasa, gorev_id, revizyon, degisiklik):
+    istek = json.dumps({"id": gorev_id, "expected_revision": revizyon, "changes": degisiklik}, ensure_ascii=False)
+    return _beyin_cagir(kasa, ["task-update", "--file", "-"], girdi=istek)
+
+
+def gorev_al(kasa, gorev_id, arac, kimlik):
+    """Görevi işçiye ver: sahip isci-yonet:<arac>, durum active. Okunan revizyonla yazılır; arada biri
+    görevi değiştirdiyse Beyin revision conflict verir ve iş başlamaz (atomik sahiplenme)."""
+    kayit = _gorev_oku(kasa, gorev_id)
+    sahip = f"isci-yonet:{arac}"
+    if kayit.get("status") in ("done", "cancelled"):
+        raise Hata(f"görev {gorev_id} kapalı (durum: {kayit.get('status')}).")
+    if str(kayit.get("owner") or "").startswith("isci-yonet:") and kayit.get("status") == "active":
+        raise Hata(f"görev {gorev_id} zaten bir işçide ({kayit.get('owner')}). Önce o işi kabul/reddet.")
+    kod, veri, hata = _gorev_guncelle(kasa, gorev_id, kayit["revision"], {"owner": sahip, "status": "active"})
+    if kod != 0:
+        raise Hata(f"görev {gorev_id} sahiplenilemedi: {hata}"
+                   + (" (başka biri görevi az önce değiştirdi; yeniden dene)" if "revision" in str(hata) else ""))
+    return {"id": gorev_id, "kasa": kasa, "sahip": sahip, "is": kimlik, "alindi": _simdi(),
+            "onceki_sahip": kayit.get("owner"), "onceki_durum": kayit.get("status"),
+            "revizyon": (veri or {}).get("revision", kayit["revision"] + 1)}
+
+
+def _gorev_bizde(kasa, gorev):
+    """(kayıt, None) ya da (None, neden): görev hâlâ bu işin sahipliğinde mi?"""
+    try:
+        kayit = _gorev_oku(kasa, gorev["id"])
+    except Hata as e:
+        return None, str(e)
+    if kayit.get("owner") != gorev["sahip"] or kayit.get("status") != "active":
+        return None, (f"görev artık bu işte değil (sahip: {kayit.get('owner')}, durum: {kayit.get('status')}); "
+                      "dokunulmadı")
+    return kayit, None
+
+
+def gorev_birak(kasa, gorev, neden):
+    """Görevi önceki sahibine ve durumuna döndür (red, başarısız iş). Sonuç metni döndürür."""
+    if not kasa:
+        return False, "kasa yok"
+    kayit, sorun = _gorev_bizde(kasa, gorev)
+    if sorun:
+        return False, sorun
+    eski_durum = gorev.get("onceki_durum")
+    degisiklik = {"owner": gorev.get("onceki_sahip") or "kullanici",
+                  "status": eski_durum if eski_durum in ("inbox", "active", "waiting", "blocked") else "inbox",
+                  "next_action": neden[:300]}
+    kod, _, hata = _gorev_guncelle(kasa, gorev["id"], kayit["revision"], degisiklik)
+    return (True, "bırakıldı") if kod == 0 else (False, f"bırakılamadı: {hata}")
+
+
+def gorev_kapat(kasa, gorev, makbuz_kaynagi):
+    """Kabulde görevi kapat: durum done, sahip eski sahibi; makbuz evidence_refs'e eklenir."""
+    kayit, sorun = _gorev_bizde(kasa, gorev)
+    if sorun:
+        return False, sorun
+    degisiklik = {"owner": gorev.get("onceki_sahip") or "kullanici", "status": "done"}
+    if makbuz_kaynagi:
+        kanitlar = list(kayit.get("evidence_refs") or [])
+        degisiklik["evidence_refs"] = [*kanitlar, makbuz_kaynagi] if makbuz_kaynagi not in kanitlar else kanitlar
+    kod, _, hata = _gorev_guncelle(kasa, gorev["id"], kayit["revision"], degisiklik)
+    return (True, "kapatıldı") if kod == 0 else (False, f"kapatılamadı: {hata}")
+
+
+# ---- B1: kabul / reddet (yöneticinin doğruladığı sonuç, idempotent makbuz)
+
+def _degisen_dosyalar(d, meta):
+    """Yöneticinin uyguladığı (al: yama.diff) ya da çalışma klasöründe duran değişen dosyalar."""
+    yama = d / "yama.diff"
+    if meta.get("worktree") and meta.get("alindi") and yama.is_file():
+        dosyalar = []
+        for satir in yama.read_text(encoding="utf-8", errors="replace").splitlines():
+            if satir.startswith("diff --git "):
+                parca = satir.split(" b/", 1)
+                dosyalar.append(parca[1] if len(parca) == 2 else satir[11:])
+        return dosyalar, "ana klasöre uygulandı (al)"
+    yer = (meta.get("worktree_kok") or meta.get("dizin")) if meta.get("worktree") else meta.get("dizin")
+    if not yer or not Path(yer).is_dir():
+        return [], "çalışma klasörü yok"
+    durum = _git(yer, "status", "--porcelain")
+    if durum is None:
+        return [], "git yok ya da depo değil"
+    dosyalar = [s[3:] for s in durum.splitlines() if len(s) > 3]
+    return dosyalar, ("worktree'de, henüz uygulanmadı" if meta.get("worktree") else "çalışma klasöründe (kabul anında)")
+
+
+def _karar_ozeti(meta, d, karar, a):
+    k = meta["kimlik"]
+    satirlar = [f"İşçi Yönet işi {'kabul edildi' if karar == 'kabul' else 'reddedildi'}: {k}"
+                + (" (yönetici doğruladı)" if karar == "kabul" else ""),
+                f"İşçi: {meta.get('arac')} / model: {meta.get('model') or 'aracın varsayılanı'} / rol: {meta.get('rol')} "
+                f"/ kip: {meta.get('kip')} / tur: {meta.get('tur')} / çıkış kodu: {meta.get('son_cikis_kodu')}",
+                f"Proje klasörü: {meta.get('ana_dizin') or meta.get('dizin')}"]
+    if meta.get("dal"):
+        satirlar.append(f"Worktree dalı: {meta['dal']}")
+    if karar == "kabul":
+        dosyalar, nerede = _degisen_dosyalar(d, meta)
+        if dosyalar:
+            satirlar.append(f"Değişen dosyalar ({nerede}): " + ", ".join(dosyalar[:30])
+                            + (f" ... (+{len(dosyalar) - 30})" if len(dosyalar) > 30 else ""))
+        else:
+            satirlar.append(f"Değişen dosya: yok ({nerede})")
+        if a.kanit:
+            satirlar.append("Yöneticinin doğrulaması:")
+            satirlar += [f"- {k_.strip()}" for k_ in a.kanit if k_.strip()]
+        else:
+            satirlar.append("Yöneticinin doğrulaması: belirtilmedi")
+        if a.not_:
+            satirlar.append(f"Not: {a.not_.strip()}")
+    else:
+        satirlar.append(f"Neden: {a.neden.strip()}")
+    gorev = (meta.get("beyin") or {}).get("gorev")
+    if gorev:
+        satirlar.append(f"Görev: {gorev['id']}")
+    if meta.get("maliyet_usd") is not None:
+        satirlar.append(f"Maliyet (işçinin bildirdiği): {meta['maliyet_usd']} USD")
+    satirlar.append("İşçinin kendi raporu bu kayda alınmadı; yalnız yöneticinin gördüğü yazıldı.")
+    return "\n".join(satirlar)
+
+
+def _karar_ver(a, karar):
+    d, meta = _is_meta(a.is_)
+    if _derinlik() >= 1:
+        raise Hata("bu süreç bir işçi: işçiler Beyin'e kayıt yazmaz, kararı yönetici verir.")
+    if not meta.get("bitis"):
+        raise Hata("iş henüz bitmedi (bitis yok).")
+    beyin = meta.setdefault("beyin", {})
+    if karar == "reddet" and (beyin.get("kabul") or {}).get("zaman"):
+        raise Hata("bu iş kabul edildi; kaydı geri almak için Beyin'de receipt-forget kullan.")
+    onceki = beyin.get(karar) or {}
+    yazildi = (onceki.get("makbuz") or {}).get("durum") == "yazildi"
+    # Makbuz bir kez yazıldıysa aynı özet yeniden gönderilir: Beyin aynı event_id'yi tekrar yazmaz.
+    ozet_ = onceki["ozet"] if yazildi and onceki.get("ozet") else _karar_ozeti(meta, d, karar, a)
+    kayit = {"zaman": onceki.get("zaman") if yazildi else _simdi(), "ozet": ozet_, "makbuz": onceki.get("makbuz") or {}}
+    if karar == "kabul":
+        kayit["not"], kayit["kanit"] = a.not_, a.kanit or []
+        if meta.get("worktree") and not meta.get("alindi"):
+            print(f"Uyarı: worktree değişiklikleri henüz ana klasöre uygulanmadı (al --is {meta['kimlik']}).")
+    else:
+        kayit["neden"] = a.neden
+    beyin[karar] = kayit
+    _meta_yaz(d, meta)
+    if yazildi:
+        print(f"Bu {karar} Beyin'e zaten kaydedildi ({onceki['makbuz'].get('event_id')}); yeniden yazılmadı.")
+    olay = f"isci-yonet:{meta['kimlik']}:{karar}"
+    kasa = _beyin_kasa(a.kasa, meta.get("ana_dizin") or meta.get("dizin"))
+    yonetici = _yonetici(a.yonetici)
+    sonuc = 0
+    if not kasa:
+        kayit["makbuz"] = {"durum": "kasa-yok", "event_id": olay}
+        print(f"Beyin kasası bulunamadı: {karar} yalnız yerel kayda yazıldı ({ISLER / meta['kimlik']}/meta.json). "
+              "Kasayı --kasa ya da `ayar --kasa YOL` ile ver ve komutu yinele.")
+        sonuc = 3
+    elif not yonetici:
+        kayit["makbuz"] = {"durum": "yonetici-bilinmiyor", "event_id": olay}
+        print("Yönetici istemci anlaşılamadı: --yonetici claude|codex|antigravity ver ve komutu yinele "
+              f"({karar} yerel kayda yazıldı).")
+        sonuc = 3
+    elif not yazildi:
+        dosya = d / f"{karar}-ozet.md"  # makbuza giden metin işin kaydında da durur
+        dosya.write_text(ozet_, encoding="utf-8")
+        args = ["receipt", "--harness", yonetici, "--event-id", olay, "--summary-file", str(dosya),
+                "--evidence", "none", "--reason", "İşçi Yönet: iş proje klasöründe, kasa dışında yapıldı"]
+        for bag in getattr(a, "link", None) or []:
+            args += ["--link", bag]
+        kod, veri, hata = _beyin_cagir(kasa, args)
+        if kod == 0 and isinstance(veri, dict):
+            kayit["makbuz"] = {"durum": "yazildi", "event_id": olay, "kaynak": veri.get("source"),
+                               "kasa": kasa, "harness": yonetici}
+            print(f"Beyin'e kaydedildi: {olay} -> {veri.get('source')}")
+        else:
+            kayit["makbuz"] = {"durum": "hata", "event_id": olay, "hata": hata}
+            print(f"Beyin'e yazılamadı ({hata}). {karar} yerel kayda yazıldı; sorunu giderip komutu yinele.")
+            sonuc = 3
+    gorev = beyin.get("gorev")
+    if gorev and gorev.get("sonuc"):
+        print(f"Görev {gorev['id']} değişmedi: daha önce {gorev['sonuc']}.")
+    elif gorev:
+        if not kasa:
+            print(f"Görev {gorev['id']} değişmedi: kasa yok.")
+        elif karar == "kabul" and kayit["makbuz"].get("durum") == "yazildi":
+            tamam, metin = gorev_kapat(kasa, gorev, kayit["makbuz"].get("kaynak"))
+            gorev["sonuc" if tamam else "hata"] = metin
+            print(f"Görev {gorev['id']}: {metin}")
+            sonuc = sonuc or (0 if tamam else 3)
+        elif karar == "reddet":
+            tamam, metin = gorev_birak(kasa, gorev, f"İşçi Yönet işi {meta['kimlik']} reddedildi: {a.neden}"[:300])
+            gorev["sonuc" if tamam else "hata"] = metin
+            print(f"Görev {gorev['id']}: {metin}")
+            sonuc = sonuc or (0 if tamam else 3)
+    _meta_yaz(d, meta)
+    print(f"{karar}: {meta['kimlik']}  zaman: {kayit['zaman']}")
+    return sonuc
+
+
+def cmd_kabul(a):
+    return _karar_ver(a, "kabul")
+
+
+def cmd_reddet(a):
+    return _karar_ver(a, "reddet")
+
+
+# ---- B4/B2 seçenekleri ve B5 bekleyenler
+
+def cmd_calistir_beyin(a):
+    """calistir: --gorev ve --kuralsiz seçeneklerini is_baslat'ın Beyin adımına taşır."""
+    _BEYIN_YEREL.secenek = {"gorev": a.gorev, "kuralsiz": a.kuralsiz, "kasa": a.kasa}
+    try:
+        return cmd_calistir(a)
+    except BaseException:
+        alinan = _BEYIN_YEREL.secenek.get("alinan")
+        if alinan:  # görev alındı ama iş başlayamadı ya da yarıda kesildi
+            gorev_birak(alinan[0], alinan[1], "İşçi Yönet işi başlatılamadı")
+        raise
+    finally:
+        _BEYIN_YEREL.secenek = None
+
+
+def cmd_ayar_beyin(a):
+    if a.kasa is not None or a.kurallar is not None:
+        KOK.mkdir(parents=True, exist_ok=True)
+        ayar = _ayar_oku()
+        if a.kasa is not None:
+            if a.kasa.strip() and not _beyin_kasasi_mi(a.kasa):
+                raise Hata(f"Beyin kasası değil (beyin.py ve .beyin-version yok): {a.kasa}")
+            if a.kasa.strip():
+                ayar["kasa"] = str(Path(a.kasa).expanduser().resolve())
+            else:
+                ayar.pop("kasa", None)
+        if a.kurallar is not None:
+            ayar["kurallar"] = a.kurallar
+        AYAR.write_text(json.dumps(ayar, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cmd_ayar(a)
+
+
+def _bekleyen_mi(m):
+    """Bitmiş, kabul ya da red kararı verilmemiş, yazan ya da göreve bağlı iş."""
+    beyin = m.get("beyin") or {}
+    if not m.get("bitis") or (beyin.get("kabul") or {}).get("zaman") or (beyin.get("reddet") or {}).get("zaman"):
+        return False
+    return m.get("kip") == "workspace-write" or bool(beyin.get("gorev"))
+
+
+def cmd_liste_beyin(a):
+    if not a.bekleyen:
+        return cmd_liste(a)
+    bulunan = 0
+    for d in sorted(ISLER.iterdir()) if ISLER.is_dir() else []:
+        try:
+            m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not _bekleyen_mi(m):
+            continue
+        bulunan += 1
+        gorev = ((m.get("beyin") or {}).get("gorev") or {}).get("id")
+        durum = ("alindi" if m.get("alindi") else "worktree'de" if m.get("worktree") and not m.get("temizlendi")
+                 else "temizlendi" if m.get("temizlendi") else "klasörde")
+        print(f"{m['kimlik']}  {m.get('arac')}/{m.get('model') or '-'}  kod={m.get('son_cikis_kodu')}  {durum}"
+              + (f"  gorev={gorev}" if gorev else "") + f"  {m.get('ana_dizin') or m.get('dizin')}")
+    if not bulunan:
+        print("(karar bekleyen iş yok)")
+    else:
+        print(f"{bulunan} iş karar bekliyor: doğrula, sonra kabul --is K --kanit \"komut: sonuç\" ya da "
+              "reddet --is K --neden \"...\".")
+    return 0
+
+
+def cmd_goster_beyin(a):
+    kod = cmd_goster(a)
+    _, meta = _is_meta(a.is_)
+    beyin = meta.get("beyin") or {}
+    for karar in ("kabul", "reddet"):
+        if (beyin.get(karar) or {}).get("zaman"):
+            makbuz = beyin[karar].get("makbuz") or {}
+            print(f"beyin_{karar}: {beyin[karar]['zaman']}  makbuz: {makbuz.get('durum') or '-'}"
+                  + (f" ({makbuz['event_id']})" if makbuz.get("event_id") else ""))
+    if beyin.get("gorev"):
+        g = beyin["gorev"]
+        print(f"beyin_gorev: {g['id']}  {g.get('sonuc') or g.get('hata') or 'işçide'}")
+    if beyin.get("kurallar"):
+        k = beyin["kurallar"]
+        print(f"proje_kurallari: {k.get('karakter', 0)} karakter  kaynak: {', '.join(k.get('kaynaklar') or []) or '-'}"
+              + (f"  ({k['hata']})" if k.get("hata") else ""))
+    return kod
+
+
+def _beyin_altkomutlar(alt):
+    """Beyin komutları ve var olan komutlara Beyin seçenekleri (parser'ın sonunda çağrılır)."""
+    s = alt.choices["ayar"]
+    s.add_argument("--kasa", metavar="YOL", help="Beyin kasası (kabul/reddet, kurallar, görev); boş = temizle")
+    s.add_argument("--kurallar", choices=("acik", "kapali"),
+                   help="işçi brief'ine kasadaki proje kurallarını ekle (varsayılan: acik)")
+    s.set_defaults(f=cmd_ayar_beyin)
+
+    s = alt.choices["calistir"]
+    s.add_argument("--gorev", metavar="GOREV_ID", help="işi bir Beyin görevine bağla (sahiplen, kabulde kapat)")
+    s.add_argument("--kuralsiz", action="store_true", help="brief'e PROJE KURALLARI ekleme")
+    s.add_argument("--kasa", metavar="YOL", help="Beyin kasası (varsayılan: otomatik bul)")
+    s.set_defaults(f=cmd_calistir_beyin)
+
+    s = alt.choices["liste"]
+    s.add_argument("--bekleyen", action="store_true", help="bitmiş ama kabul/red kararı verilmemiş işler")
+    s.set_defaults(f=cmd_liste_beyin)
+
+    alt.choices["goster"].set_defaults(f=cmd_goster_beyin)
+
+    for ad, yardim in (("kabul", "doğruladığın sonucu kabul et ve Beyin'e kaydet"),
+                       ("reddet", "sonucu reddet ve nedenini Beyin'e kaydet")):
+        s = alt.add_parser(ad, help=yardim)
+        s.add_argument("--is", dest="is_", required=True)
+        if ad == "kabul":
+            s.add_argument("--kanit", action="append", metavar="METIN",
+                           help='senin çalıştırdığın doğrulama ve sonucu, ör. "python3 -m pytest: 12 geçti" (tekrarlanabilir)')
+            s.add_argument("--not", dest="not_", metavar="METIN", help="kısa not (açık kalanlar, sınırlar)")
+            s.add_argument("--link", action="append", metavar="URL", help="dış sonuç (ör. PR adresi), http(s)")
+        else:
+            s.add_argument("--neden", required=True, metavar="METIN", help="neden reddedildi")
+        s.add_argument("--kasa", metavar="YOL", help="Beyin kasası (varsayılan: otomatik bul)")
+        s.add_argument("--yonetici", choices=(*YONETICILER, "agy"),
+                       help="makbuzu yazan istemci (varsayılan: ortamdan anlaşılır)")
+        s.set_defaults(f=cmd_kabul if ad == "kabul" else cmd_reddet)
+
+
 def parser():
     p = argparse.ArgumentParser(prog="isci_yonet.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1011,6 +1618,8 @@ def parser():
     s = alt.add_parser("goster", help="bir işin özeti")
     s.add_argument("--is", dest="is_", required=True)
     s.set_defaults(f=cmd_goster)
+
+    _beyin_altkomutlar(alt)  # kabul, reddet; ayar/calistir/liste/goster'e Beyin seçenekleri
     return p
 
 

@@ -20,7 +20,7 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
                         └─ paralel         bağımsız işler ayrı git worktree'lerde aynı anda
           │ son mesaj, değişen dosyalar, reddedilen işlemler, maliyet
           ▼
-        yönetici: git diff + testler ──> al (worktree'den uygula) ──> Beyin: iş sonucu notu
+        yönetici: git diff + testler ──> al (worktree'den uygula) ──> kabul / reddet (Beyin makbuzu)
 ```
 
 ## Ne sağlar
@@ -47,6 +47,9 @@ sen ──> yönetici (Opus / Astra / Gemini: hangi istemcideysen)
 - **Döngü koruması.** Çocuk sürece `ISCI_YONET_DERINLIK` ve `ISCI_YONET_ZINCIR` geçer; varsayılan
   olarak işçi yeniden devredemez, aynı işçi zincirde iki kez yer alamaz. Claude içinden başlatılan
   `claude -p`'nin takılmaması için `CLAUDECODE` çocuk ortamından çıkarılır.
+- **Beyin ile bağlı.** `kabul` / `reddet` yöneticinin doğruladığını Beyin'e makbuz olarak yazar
+  (tekrar çalıştırmak ikinci kayıt açmaz). Kasa bulunursa işçi brief'inin başına kasadaki proje
+  kuralları eklenir; `calistir --gorev` işi bir Beyin görevine bağlar. Ayrıntı aşağıda.
 - **Dürüst sonuç.** Çıkış kodu kadar işçinin kendi durumuna da bakılır. agy bir işlemi reddedip
   yine "SUCCESS" derse iş hata sayılır (çıkış 1): `HATA` satırı reddedilen komutu adıyla söyler,
   `REDDEDILEN_ISLEMLER` ayrıntıyı gösterir.
@@ -89,11 +92,42 @@ claude/sonnet'e, arayüz işleri agy'ye"); skill her seferinde okur.
 | `incele --dizin D [--araclar a,b] [--temel REF] [--odak METIN]` | Farkı inceletir, salt okuma |
 | `paralel --dizin D --plan plan.json` | Plandaki işleri paralel, yazanlar ayrı worktree'de |
 | `al --is K` / `temizle --is K [--dal-sil]` | Worktree işini ana klasöre uygula / kaldır |
-| `liste` / `goster --is K` | Kayıtlı işler / bir işin özeti |
+| `kabul --is K [--kanit METIN...] [--not METIN] [--link URL]` | Doğruladığın sonucu kabul et, Beyin'e makbuz yaz |
+| `reddet --is K --neden METIN` | Sonucu reddet, nedenini Beyin'e yaz |
+| `liste [--bekleyen]` / `goster --is K` | Kayıtlı işler (ya da karar bekleyenler) / bir işin özeti |
+| `calistir ... [--gorev ID] [--kuralsiz]`, `ayar [--kasa YOL] [--kurallar acik\|kapali]` | Beyin görevi, proje kuralları |
 
 Her iş `~/.isci-yonet/isler/<kimlik>/` altında durur: her turun brief'i, olay günlüğü (JSONL), son
 mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu, maliyet, zincir).
 `ISCI_YONET_HOME` bu kökü değiştirir.
+
+## Beyin ile
+
+- **Kasa nasıl bulunur:** `--kasa`, `ISCI_YONET_KASA`, `BEYIN_VAULT`, `ayar --kasa YOL`, sonra paketin
+  kurulu olduğu kasa (`<kasa>/.agents/skills/isci-yonet/`), en son `--dizin`'in içinde olduğu kasa.
+  Kapı ile bağlı proje klasörü kasanın dışındadır; kasa yine paketin yerinden bulunur.
+- **`kabul` / `reddet`:** makbuzu **yönetici** yazar, kasanın `beyin.py receipt` komutuyla:
+  `--event-id isci-yonet:<iş>:kabul` (ya da `:reddet`), `--evidence none` (iş kasa dışında),
+  `--harness` yöneticinin istemcisi (ortamdan anlaşılır, yoksa `--yonetici`). Özet yalnız yöneticinin
+  gördüğüdür: iş kimliği, işçi, model, değişen dosyalar, `--kanit` ile verdiğin doğrulama komutları ve
+  sonuçları. İşçinin raporu makbuza girmez. Aynı komutu yinelemek ikinci kayıt açmaz. Kasa ya da
+  yönetici bulunamazsa karar yalnız işin `meta.json`'una yazılır, komut 3 ile çıkar ve ne yapılacağını
+  söyler; iş akışı durmaz. İşçi süreci (`ISCI_YONET_DERINLIK` 1+) karar yazamaz.
+- **Proje kuralları:** kasa bulunursa (varsayılan açık) brief'in başına kısa bir `PROJE KURALLARI`
+  bölümü eklenir: projenin `Kurallar.md`'si (Kapı bağından ya da kasadaki proje klasöründen) ve genel
+  `Kurallar.md`'nin kapsamsız ve bu projeye ait (`[kapsam: <proje>]`) kuralları. Beyin'in kendi
+  süzgeci kullanılır: `visibility: private`, `private`/`gizli`, `tags: private`, güvenilmez ya da
+  hariç tutulan dosya gitmez; şüphede hiç gitmez. Üst sınır 4000 karakterdir (önce `**neden:**`
+  açıklamaları düşer, sonra kısaltılır). Gerekçe: SKILL zaten brief'e Beyin kurallarını yazmanı
+  istiyor; Kapı'lı klasörde çalışan işçi bu kuralları başka yoldan görmez. Kurallar brief'le birlikte
+  işçinin sağlayıcısına gider: istemiyorsan `ayar --kurallar kapali` ya da tek iş için
+  `calistir --kuralsiz`. Proje klasörüne hiçbir şey yazılmaz.
+- **`calistir --gorev ID`:** işçi başlamadan Beyin görevi okunur ve okunan revizyonla
+  (`task-update`, `expected_revision`) sahibi `isci-yonet:<işçi>`, durumu `active` yapılır. Arada
+  biri görevi değiştirdiyse ya da görev zaten bir işçideyse iş başlamaz. `kabul` görevi `done` yapar,
+  makbuzu `evidence_refs`'e ekler ve eski sahibini geri yazar; `reddet` ya da başarısız iş görevi eski
+  sahibine ve durumuna bırakır (`next_action` nedenini söyler).
+- **`liste --bekleyen`:** bitmiş, yazan (ya da göreve bağlı) ama kabul/red kararı verilmemiş işler.
 
 ## Güvenlik
 
@@ -125,7 +159,8 @@ mesajı ve `meta.json` (işçi, model, kip, rol, oturum kimliği, çıkış kodu
   hatırladı), `al`, `temizle`, salt-okur `incele` ve claude + codex + agy ile aynı anda `danis` (3/3)
   çalıştı. İlk agy denemeleri izinsiz `ls`/`git status` yüzünden boş raporla bitmişti; komut
   izinleri ve hata sayma bu denemelerden çıktı.
-- Testler (`tests/v3_extras_isci_yonet_test.py`) üç CLI'ı
+- Testler (`tests/v3_extras_isci_yonet_test.py`, Beyin bağlantısı için
+  `tests/v3_extras_isci_yonet_beyin_test.py` gerçek bir test kasasıyla) üç CLI'ı
   taklit eden bir betikle bayrakları, oturum devamını, hataları, zaman aşımını, worktree akışını,
   paralel işleri ve döngü korumasını sınar. Bayraklar Claude Code 2.1, Codex CLI 0.177 ve
   Antigravity belgelerine göredir; agy'nin `--mode` değerleri sürüme göre değişebilir
