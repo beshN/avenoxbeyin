@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "karar",
+    "ozet",
+    "bulgular"
+  ],
+  "properties": {
+    "karar": {
+      "type": "string",
+      "enum": [
+        "onay",
+        "degisiklik_gerekli",
+        "engel"
+      ],
+      "description": "engel: birleştirilmemeli; degisiklik_gerekli: önemli sorun var; onay: önemli sorun yok"
+    },
+    "ozet": {
+      "type": "string",
+      "description": "bir iki cümle"
+    },
+    "bulgular": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "onem",
+          "dosya",
+          "satir",
+          "aciklama",
+          "oneri",
+          "guven"
+        ],
+        "properties": {
+          "onem": {
+            "type": "string",
+            "enum": [
+              "kritik",
+              "onemli",
+              "kucuk"
+            ]
+          },
+          "dosya": {
+            "type": "string",
+            "description": "depo köküne göre yol, git diff'teki gibi"
+          },
+          "satir": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "yeni sürümdeki satır; bilinmiyorsa null"
+          },
+          "aciklama": {
+            "type": "string",
+            "description": "sorun ve etkisi"
+          },
+          "oneri": {
+            "type": "string",
+            "description": "somut düzeltme"
+          },
+          "guven": {
+            "type": "number",
+            "description": "0 ile 1 arası: bulgudan ne kadar eminsin"
+          }
+        }
+      }
+    }
+  }
+}
