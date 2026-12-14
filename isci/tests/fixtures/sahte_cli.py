@@ -60,8 +60,29 @@ def inceleme_karari():
 
 
 karar = inceleme_karari() if semali else None
-with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
-    f.write(json.dumps({"arac": arac, "args": args, "cwd": os.getcwd(), "istem": istem, "sema": semali,
+def _gunluge_ekle(satir):
+    """Paralel çağrılar aynı günlüğe yazar. Windows'ta "a" kipi atomik değil (satırlar karışır ya da
+    kaybolur): O_EXCL kilit dosyasıyla sırayla yaz."""
+    import time as _t
+    kilit = os.environ["FAKE_LOG"] + ".kilit"
+    for _ in range(500):
+        try:
+            fd = os.open(kilit, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            _t.sleep(0.01)
+    else:
+        fd = None  # 5 sn: takılı kilit; yine de yaz
+    try:
+        with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
+            f.write(satir)
+    finally:
+        if fd is not None:
+            os.close(fd)
+            os.remove(kilit)
+
+
+_gunluge_ekle(json.dumps({"arac": arac, "args": args, "cwd": os.getcwd(), "istem": istem, "sema": semali,
                         "derinlik": os.environ.get("ISCI_YONET_DERINLIK"),
                         "zincir": os.environ.get("ISCI_YONET_ZINCIR"),
                         "claudecode": os.environ.get("CLAUDECODE"),

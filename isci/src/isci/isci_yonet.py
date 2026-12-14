@@ -2577,7 +2577,7 @@ for tur, yol in kaynaklar:
         continue  # kural maddesi yok (ör. şablonun açıklama metni)
     cikti["parcalar"].append({"tur": tur, "kaynak": yol, "metin": metin.strip(),
                               "nedensiz": comp.without_reasons(metin).strip()})
-print(json.dumps(cikti, ensure_ascii=False))
+print(json.dumps(cikti))  # ASCII: -I PYTHONIOENCODING'i yok sayar; Windows konsol kodlaması emojiyi yazamaz
 '''
 
 
@@ -2614,7 +2614,9 @@ def _beyin_cagir(kasa, args, girdi=None, zaman_asimi=180):
     istisna atmaz. Kasada çalışır: Beyin komutları belgelerde de kasa klasöründen çağrılır."""
     cmd = [sys.executable, str(Path(kasa) / "beyin.py"), "--json", *args]
     try:
-        r = subprocess.run(cmd, cwd=str(kasa), input=girdi, capture_output=True, env=cocuk_ortami(), text=True,
+        # UTF-8 G/Ç: Windows'ta yerel kodlama (cp1252) emoji/Türkçe içeren çıktıyı yazamaz ya da bozar.
+        r = subprocess.run(cmd, cwd=str(kasa), input=girdi, capture_output=True, text=True,
+                           env=cocuk_ortami({"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}),
                            encoding="utf-8", errors="replace", timeout=zaman_asimi)
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, None, f"beyin.py çalıştırılamadı: {e}"
@@ -2752,7 +2754,8 @@ def _gorev_oku(kasa, gorev_id):
 
 
 def _gorev_guncelle(kasa, gorev_id, revizyon, degisiklik):
-    istek = json.dumps({"id": gorev_id, "expected_revision": revizyon, "changes": degisiklik}, ensure_ascii=False)
+    # ASCII kaçışlı: beyin.py stdin'i yerel kodlamayla (Windows'ta cp1252) okuyabilir.
+    istek = json.dumps({"id": gorev_id, "expected_revision": revizyon, "changes": degisiklik})
     return _beyin_cagir(kasa, ["task-update", "--file", "-"], girdi=istek)
 
 
