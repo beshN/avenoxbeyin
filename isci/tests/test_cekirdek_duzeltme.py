@@ -559,9 +559,14 @@ class KalpEskiTest(Base):
         d = self.home / "isler" / kimlik
         self.bekle_kosul(lambda: self.meta(kimlik).get("isci_pid"), aciklama="işçinin başlaması")
         eski = time.time() - 3600
-        os.utime(d / "kalp", (eski, eski))
-        kod, out, err = self.cli("durum", "--is", kimlik, "--json")
-        veri = json.loads(out)
+        # Koşucunun nöbetçisi ilk kalbi işçi başlarken atar; eskitmeden hemen sonra araya bir atış
+        # girerse (kalp_yasi küçük) yeniden eskit: atışlar KALP_ARALIK (5 sn) arayla gelir.
+        for _ in range(5):
+            os.utime(d / "kalp", (eski, eski))
+            kod, out, err = self.cli("durum", "--is", kimlik, "--json")
+            veri = json.loads(out)
+            if (veri.get("kalp_yasi_sn") or 0) > iy.KALP_ESKI:
+                break
         self.assertNotEqual(veri["durum"], "oldu", veri)
         self.assertTrue(veri.get("belirsiz"), veri)
         os.utime(d / "kalp", (eski, eski))
