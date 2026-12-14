@@ -443,5 +443,6 @@ bunu `NOT:` satırıyla söyler.
   ajanı `agy agents` listeledi; masaüstü uygulaması Linux'ta gerçek CLI'larla açıldı.
 
 Testler: `isci/tests/` (`test_cekirdek*.py`, `test_mcp*.py`, `test_ajanlar.py`; Beyin testleri gerçek test
-kasasıyla), depoda `tests/v3_isci_paket_test.py` bunları ve bu kopyanın eşitliğini koşar. Bayraklar Claude Code 2.1, Codex
+kasasıyla), CI'da `.github/workflows/isci.yml` bunları üç işletim sisteminde koşar; depoda
+`tests/v3_isci_paket_test.py` bu kopyanın eşitliğini denetler (tam takım: `ISCI_TAM_TEST=1`). Bayraklar Claude Code 2.1, Codex
 CLI 0.177 ve Antigravity belgelerine göredir; agy'nin `--mode` değerleri sürüme göre değişebilir.

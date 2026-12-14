@@ -1,5 +1,7 @@
-"""İşçi (isci/): bağımsız paketin kendi test takımı burada da koşar (ayrı süreçte: iki `tests` paketi
-çakışmasın); extras/isci-yonet/ Beyin paketi isci/src/isci/'den eşitlenir (isci/araclar/esitle.py)."""
+"""İşçi (isci/): extras/isci-yonet/ Beyin paketi isci/src/isci/'den eşitlenir (isci/araclar/esitle.py);
+burada her zaman o eşitlik denetlenir. Paketin kendi test takımı CI'da kendi iş akışında
+(.github/workflows/isci.yml, üç işletim sistemi) koşar; burada yalnızca ISCI_TAM_TEST=1 ile (ayrı
+süreçte: iki `tests` paketi çakışmasın). V3 takımı macOS'ta zaten süre sınırına yakın."""
 import os
 import subprocess
 import sys
@@ -17,6 +19,8 @@ class IsciPaketTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, "extras/isci-yonet eşit değil; çalıştır: python3 isci/araclar/esitle.py\n"
                          + r.stdout)
 
+    @unittest.skipUnless(os.environ.get("ISCI_TAM_TEST") == "1",
+                         "İşçi takımı .github/workflows/isci.yml'de koşar; burada ISCI_TAM_TEST=1 ile")
     def test_paketin_test_takimi(self):
         ortam = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
         r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."], cwd=ISCI,
