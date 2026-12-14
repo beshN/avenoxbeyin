@@ -1,4 +1,4 @@
-"""extras/isci-yonet <-> Beyin: kabul/reddet makbuzları, işçi brief'ine proje kuralları, --gorev ile
+"""İşçi <-> Beyin: kabul/reddet makbuzları, işçi brief'ine proje kuralları, --gorev ile
 görev sahiplenme. Gerçek bir test kasası (install_v3.py) ve sahte işçi CLI'ı kullanır; ağ yok."""
 import importlib.util
 import io
@@ -14,11 +14,18 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from v3_package_helpers import clean_environ, install, isolated_env
+# Beyin kurulum yardımcıları AvenoxBeyin deposunun tests/ klasöründedir; bağımsız depoda bu testler atlanır.
+_BEYIN_TESTLERI = Path(__file__).resolve().parents[2] / "tests"
+if (_BEYIN_TESTLERI / "v3_package_helpers.py").is_file():
+    sys.path.insert(0, str(_BEYIN_TESTLERI))
+try:
+    from v3_package_helpers import clean_environ, install, isolated_env
+except ImportError:
+    raise unittest.SkipTest("Beyin deposu yok (v3_package_helpers): Beyin entegrasyon testleri atlandı") from None
 
 ROOT = Path(__file__).resolve().parents[1]
-PACK = ROOT / "extras/isci-yonet"
-FAKE = ROOT / "tests/fixtures/isci_yonet_fake_cli.py"
+PACK = ROOT / "src/isci"
+FAKE = ROOT / "tests/fixtures/sahte_cli.py"
 
 
 def load_module():

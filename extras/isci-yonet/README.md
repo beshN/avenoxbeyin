@@ -1,5 +1,10 @@
 # İşçi Yönet (isteğe bağlı paket)
 
+> Bu paket, bağımsız [İşçi uygulamasının](../../isci/README.md) (`isci/`: komut satırı, MCP sunucusu,
+> 12 hazır ajan, Windows/macOS masaüstü uygulaması) Beyin'e bağlı kopyasıdır. Kod `isci/src/isci/`'de
+> yaşar ve buraya `python3 isci/araclar/esitle.py` ile eşitlenir; burada değiştirme. Hazır ajanlar
+> (`ajan liste`, `ajan calistir`, `ajan aktar`) bu kopyada da vardır.
+
 ## Ne, neden
 
 Claude Code, Codex ve Antigravity'yi **birlikte** kullanmak için. Hangisinde çalışırsan çalış o ajan
@@ -430,9 +435,13 @@ bunu `NOT:` satırıyla söyler.
   ayarla `isci_liste`'yi çağırdı. agy ile canlı denenmedi.
 - 2.0 (Aralık 2026): `--json` saflığı, kota/giriş sınıflandırması ve `--yedek`, bekleme, `--arac oto`,
   anonim `danis`, kayıt gizleme, `.worktreeinclude`, kurulum komutu, `temizle --eski`, `incele --arka`
-  ve yeni MCP araçları **yalnız sahte CLI'larla** sınandı (`tests/fixtures/isci_yonet_fake_cli.py`:
+  ve yeni MCP araçları **yalnız sahte CLI'larla** sınandı (`isci/tests/fixtures/sahte_cli.py`:
   kota, giriş ve ağ hata kipleri dahil); gerçek kota/giriş metinleriyle canlı denenmedi.
 
-Testler: `tests/v3_extras_isci_yonet_test.py`, `..._beyin_test.py` (gerçek test kasası), `..._akis_test.py`,
-`..._v2_test.py`, `tests/v3_extras_isci_mcp_test.py` (gerçek stdio). Bayraklar Claude Code 2.1, Codex
+- 3.0 (Aralık 2026): hazır ajanlar; Codex `kod-inceleyici` ajanıyla gerçek bir farkta şemalı karar verdi
+  (kritik ve önemli bulguyu kendi çalıştırdığı örneklerle doğruladı, 22 sn); `ajan aktar` ile yazılan 12
+  ajanı `agy agents` listeledi; masaüstü uygulaması Linux'ta gerçek CLI'larla açıldı.
+
+Testler: `isci/tests/` (`test_cekirdek*.py`, `test_mcp*.py`, `test_ajanlar.py`; Beyin testleri gerçek test
+kasasıyla), depoda `tests/v3_isci_paket_test.py` bunları ve bu kopyanın eşitliğini koşar. Bayraklar Claude Code 2.1, Codex
 CLI 0.177 ve Antigravity belgelerine göredir; agy'nin `--mode` değerleri sürüme göre değişebilir.

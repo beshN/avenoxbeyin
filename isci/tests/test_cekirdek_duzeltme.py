@@ -1,5 +1,5 @@
-"""extras/isci-yonet bağımsız inceleme düzeltmeleri: her test bir bulgunun regresyonudur (numaralar
-inceleme raporundaki gibi). Ağ yok, gerçek CLI yok: tests/fixtures/isci_yonet_fake_cli.py üç CLI'ı taklit eder.
+"""İşçi bağımsız inceleme düzeltmeleri: her test bir bulgunun regresyonudur (numaralar
+inceleme raporundaki gibi). Ağ yok, gerçek CLI yok: tests/fixtures/sahte_cli.py üç CLI'ı taklit eder.
 Yalnız `codex sandbox` testi, makinede çalışan bir codex varsa gerçek codex'i (model çağırmadan) kullanır."""
 import contextlib
 import importlib.util
@@ -17,7 +17,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-_YOL = Path(__file__).resolve().parent / "v3_extras_isci_yonet_akis_test.py"
+_YOL = Path(__file__).resolve().parent / "test_cekirdek_akis.py"
 _spec = importlib.util.spec_from_file_location("isci_yonet_akis_temeli", _YOL)
 _akis = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_akis)

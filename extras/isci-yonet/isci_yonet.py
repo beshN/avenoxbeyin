@@ -10,7 +10,7 @@ devretmesi, ikinci görüş alması ve sonucu doğrulaması için ortak araç.
 Yalnız Python standart kütüphanesi ve git. Kendisi model çağırmaz, anahtar okumaz. Her işi
 `~/.isci-yonet/isler/<kimlik>/` altına kaydeder (brief, olay günlüğü, son mesaj, meta, sonuc.json).
 
-Komutlar (ayrıntı: `isci_yonet.py <komut> -h`):
+Komutlar (ayrıntı: `isci <komut> -h`):
   ayar      Model, varsayılan işçi, derinlik, izinler, doğrulama/kurulum komutu, yönlendirme kuralları
   kontrol   Araçlar kurulu mu, sürümleri, modeller
   calistir  Bir işçiye iş ver (--worktree, --arka, --dogrula, --arac oto, --yedek, --gorev)
@@ -35,6 +35,8 @@ Komutlar (ayrıntı: `isci_yonet.py <komut> -h`):
   reddet    Sonucu reddet, nedenini Beyin'e yaz
   mcp       MCP sunucusu (stdio): aynı işler isci_* araçlarıyla (isci_mcp.py)
   mcp-kur   MCP istemci ayar parçasını yazdır (claude|codex|agy); --yaz ile dosyaya yaz
+  ajan      Hazır ajanlar: liste, goster, calistir, ata (hangi işçi/model), aktar (Claude Code/Codex/Antigravity
+            yerel alt ajanı olarak), yeni, denetle
 
 Diske yazılan kayıtlarda (brief, olay günlüğü, son mesaj, doğrulama çıktısı) belirgin gizli bilgi biçimleri
 [GIZLENDI] yapılır; işçiye giden metin değişmez.
@@ -57,7 +59,7 @@ import time
 import uuid
 from pathlib import Path
 
-SURUM = "2.0.0"
+SURUM = "3.0.0"
 KOK = Path(os.environ.get("ISCI_YONET_HOME") or (Path.home() / ".isci-yonet"))
 ISLER = KOK / "isler"
 WORKTREE = KOK / "worktree"
@@ -1812,7 +1814,8 @@ def cmd_calistir(a):
                           beyin={"gorev": getattr(a, "gorev", None), "kuralsiz": getattr(a, "kuralsiz", False),
                                  "kasa": getattr(a, "kasa", None)},
                           dogrula=getattr(a, "dogrula", None), dogrula_zaman_asimi=getattr(a, "dogrula_zaman_asimi", None),
-                          yedek=_yedek_listesi(getattr(a, "yedek", None)))
+                          yedek=_yedek_listesi(getattr(a, "yedek", None)),
+                          ek_meta={"ajan": a.ajan} if getattr(a, "ajan", None) else None)
     if not a.arka:
         meta = _is_meta(meta["kimlik"])[1]  # yedek bağlantısı turdan sonra meta'ya yazılır
     return _arka_bas(a, meta) if a.arka else _is_sonucu_bas(a, meta, son)
@@ -2347,17 +2350,34 @@ def cmd_liste(a):
             isler.append({"kimlik": m["kimlik"], "arac": m.get("arac"), "model": m.get("model"), "rol": m.get("rol"),
                           "tur": m.get("tur"), "durum": _durum_hesapla(d, m), "cikis_kodu": m.get("son_cikis_kodu"),
                           "worktree": bool(m.get("worktree") and not m.get("temizlendi")),
-                          "dizin": m.get("ana_dizin") or m.get("dizin"), "baslangic": m.get("baslangic")})
+                          "dizin": m.get("ana_dizin") or m.get("dizin"), "baslangic": m.get("baslangic"),
+                          "ajan": m.get("ajan"), "etiket": m.get("etiket"), "alindi": bool(m.get("alindi"))})
     satirlar = [f"{i['kimlik']}  {i['arac']}/{i['model'] or '-'}  {i['rol']}  tur={i['tur']}  durum={i['durum']}  "
                 f"kod={i['cikis_kodu']}{' worktree' if i['worktree'] else ''}  {i['dizin']}" for i in isler]
     _bas(a, {"isler": isler}, "\n".join(satirlar) if satirlar else "(kayıtlı iş yok)")
     return 0
 
 
+def _goster_fark(a, meta, veri):
+    """goster --fark: işin klasöründeki (worktree ya da ana klasör) farkı başladığı commit'e göre ekler."""
+    if not getattr(a, "fark", False):
+        return veri
+    dizin = meta.get("dizin")
+    if meta.get("temizlendi") or not dizin or not Path(dizin).is_dir():
+        veri["fark"], veri["fark_notu"] = None, "işin klasörü yok (temizlendi ya da alındı)"
+        return veri
+    try:
+        veri["fark"] = _fark_metni(dizin, meta.get("git_head_once") or "HEAD")
+    except Hata as e:
+        veri["fark"], veri["fark_notu"] = None, str(e)
+    return veri
+
+
 def cmd_goster(a):
     d, meta = _is_meta(a.is_)
     son = d / f"tur-{meta['tur']}-son.md"
-    _bas(a, _sonuc_json(d, meta, son), ozet(meta, son))
+    veri = _goster_fark(a, meta, {**_sonuc_json(d, meta, son), "ajan": meta.get("ajan")})
+    _bas(a, veri, ozet(meta, son) + (f"\n\n{veri['fark']}" if veri.get("fark") else ""))
     return 0
 
 
@@ -3021,7 +3041,8 @@ def cmd_goster_beyin(a):
     d, meta = _is_meta(a.is_)
     son = d / f"tur-{meta['tur']}-son.md"
     veri, satirlar = _beyin_bilgisi(meta)
-    _bas(a, {**_sonuc_json(d, meta, son), "beyin": veri}, "\n".join([ozet(meta, son), *satirlar]))
+    tum = _goster_fark(a, meta, {**_sonuc_json(d, meta, son), "ajan": meta.get("ajan"), "beyin": veri})
+    _bas(a, tum, "\n".join([ozet(meta, son), *satirlar]) + (f"\n\n{tum['fark']}" if tum.get("fark") else ""))
     return 0
 
 
@@ -4954,6 +4975,37 @@ def _mcp_modulu():
     return m
 
 
+class _Bu:
+    """Bu modülün canlı genel adlarına bakan vekil (modül sys.modules'ta olmasa da: dosya yolundan yüklenince)."""
+    def __getattr__(self, ad):
+        try:
+            return globals()[ad]
+        except KeyError:
+            raise AttributeError(ad) from None
+
+
+_AJAN_MODULU = None
+
+
+def _ajan_modulu():
+    """ajanlar.py (hazır ajan kütüphanesi) yolundan bir kez yüklenir; paket ya da düz klasör olarak çalışır."""
+    global _AJAN_MODULU
+    if _AJAN_MODULU is None:
+        eski = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("isci_ajanlar", Path(__file__).resolve().parent / "ajanlar.py")
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+            m.BEN = m
+            m.baglan(_Bu())
+        finally:
+            sys.dont_write_bytecode = eski
+        _AJAN_MODULU = m
+    return _AJAN_MODULU
+
+
 def _mcp_altkomutlar(alt):
     s = alt.add_parser("mcp", help="MCP sunucusu (stdio): işleri isci_* araçlarıyla ver")
     s.set_defaults(f=lambda a: _mcp_modulu().sun())
@@ -4970,7 +5022,7 @@ def _mcp_altkomutlar(alt):
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="isci_yonet.py", description=__doc__,
+    p = argparse.ArgumentParser(prog="isci", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version", version=SURUM)
     p.add_argument("--json", action="store_true", help="çıktıyı tek bir JSON nesnesi olarak ver")
@@ -5095,6 +5147,7 @@ def parser():
 
     s = js(alt.add_parser("goster", help="bir işin özeti"))
     s.add_argument("--is", dest="is_", required=True)
+    s.add_argument("--fark", action="store_true", help="işin klasöründeki farkı da ver (başladığı commit'e göre)")
     s.set_defaults(f=cmd_goster)
 
     s = js(alt.add_parser("kullanim", help="işçi/model başına token kullanımı ve son bilinen limitler"))
@@ -5110,6 +5163,7 @@ def parser():
     _beyin_altkomutlar(alt)  # kabul, reddet; ayar/calistir/liste/goster'e Beyin seçenekleri
     _akis_altkomutlar(alt, js)  # dogrula, uygula-incele, dongu; incele/al/ayar/calistir'e kapı seçenekleri
     _mcp_altkomutlar(alt)  # mcp, mcp-kur (isci_mcp.py)
+    _ajan_modulu().altkomutlar(alt, js)  # ajan liste/goster/calistir/ata/aktar/yeni/denetle (ajanlar.py)
     return p
 
 

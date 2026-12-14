@@ -1,4 +1,4 @@
-"""extras/isci-yonet MCP server: regression tests for review findings 11, 13, 14, 15, 16.
+"""İşçi MCP server: regression tests for review findings 11, 13, 14, 15, 16.
 
 11  a job whose verification gate failed must not be reported as a success;
 13  mcp-kur --yaz keeps the config file's permission bits and the user's `disabled: true`;
@@ -21,7 +21,7 @@ import threading
 import tomllib
 import unittest
 
-from tests.v3_extras_isci_mcp_test import Base, CLI, PACK, metin
+from tests.test_mcp import Base, CLI, PACK, metin
 
 POSIX = os.name != "nt"
 
@@ -186,7 +186,7 @@ class IsciIciTest(Base):
     def test_cwd_inside_a_worker_worktree(self):
         wt = self.home / "worktree" / "20260101-000000-abcd"
         wt.mkdir(parents=True)
-        from tests.v3_extras_isci_mcp_test import Istemci
+        from tests.test_mcp import Istemci
         c = Istemci(dict(self.env), str(wt))
         self.istemciler.append(c)
         r = c.cagir("isci_baslat", YASAK["isci_baslat"])

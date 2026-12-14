@@ -1,6 +1,6 @@
-"""extras/isci-yonet MCP server (isci_mcp.py): driven over real stdio, as Claude Code, Codex and agy do.
+"""İşçi MCP server (isci_mcp.py): driven over real stdio, as Claude Code, Codex and agy do.
 
-No network and no real claude/codex/agy: PATH shims start tests/fixtures/isci_yonet_fake_cli.py, and
+No network and no real claude/codex/agy: PATH shims start tests/fixtures/sahte_cli.py, and
 ISCI_YONET_HOME points the job store at a temp folder, so background jobs run end to end."""
 import contextlib
 import json
@@ -16,11 +16,11 @@ import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PACK = ROOT / "extras/isci-yonet"
+PACK = ROOT / "src/isci"
 CLI = PACK / "isci_yonet.py"
-FAKE = ROOT / "tests/fixtures/isci_yonet_fake_cli.py"
+FAKE = ROOT / "tests/fixtures/sahte_cli.py"
 MODERN = "2026-07-28"
-SALT_OKUR = {"isci_bekle", "isci_durum", "isci_sonuc", "isci_liste", "isci_kullanim", "isci_incele_sonuc",
+SALT_OKUR = {"isci_ajan_liste", "isci_bekle", "isci_durum", "isci_sonuc", "isci_liste", "isci_kullanim", "isci_incele_sonuc",
              "isci_dongu"}
 YIKICI = {"isci_al", "isci_temizle", "isci_iptal"}
 

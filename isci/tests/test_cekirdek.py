@@ -1,5 +1,5 @@
-"""extras/isci-yonet: cross-agent delegation pack. No network, no real claude/codex/agy:
-a Python stand-in (tests/fixtures/isci_yonet_fake_cli.py) plays all three CLIs."""
+"""İşçi: cross-agent delegation pack. No network, no real claude/codex/agy:
+a Python stand-in (tests/fixtures/sahte_cli.py) plays all three CLIs."""
 import importlib.util
 import io
 import json
@@ -16,8 +16,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-PACK = ROOT / "extras/isci-yonet"
-FAKE = ROOT / "tests/fixtures/isci_yonet_fake_cli.py"
+PACK = ROOT / "src/isci"
+FAKE = ROOT / "tests/fixtures/sahte_cli.py"
 HAS_GIT = bool(shutil.which("git"))
 
 

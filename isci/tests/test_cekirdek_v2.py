@@ -1,6 +1,6 @@
-"""extras/isci-yonet 2.0: --json saflığı, kota/giriş sınıflandırma ve --yedek, bekleme, --arac oto yönlendirme,
+"""İşçi 2.0: --json saflığı, kota/giriş sınıflandırma ve --yedek, bekleme, --arac oto yönlendirme,
 danis tutumları (anonim görüşler), kayıtlarda gizli bilgi gizleme, worktree hazırlığı (.worktreeinclude, kurulum),
-temizle --eski, incele --arka + incele-birlestir. Ağ yok, gerçek CLI yok: tests/fixtures/isci_yonet_fake_cli.py
+temizle --eski, incele --arka + incele-birlestir. Ağ yok, gerçek CLI yok: tests/fixtures/sahte_cli.py
 üç CLI'ı taklit eder (FAKE_MOD / FAKE_MOD_<ARAC> ile kota, giriş ve ağ hataları)."""
 import datetime
 import importlib.util
@@ -14,7 +14,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-_YOL = Path(__file__).resolve().parent / "v3_extras_isci_yonet_test.py"
+_YOL = Path(__file__).resolve().parent / "test_cekirdek.py"
 _spec = importlib.util.spec_from_file_location("isci_yonet_test_temeli_v2", _YOL)
 _temel = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_temel)
@@ -100,6 +100,8 @@ class JsonSaflikTest(V2Base):
             "kabul": [["kabul", "--is", k, "--kanit", "elle: tamam"]],
             "reddet": [],  # kabul edilmiş iş reddedilemez: ayrı işle aşağıda
             "mcp-kur": [["mcp-kur", "--istemci", "codex"]],
+            "ajan": [["ajan", "liste"], ["ajan", "goster", "planlayici"], ["ajan", "denetle"], ["ajan", "aktar"],
+                     ["ajan", "ata", "planlayici", "--isci", "codex"], ["ajan", "ata", "planlayici", "--sil"]],
         }
         # Parser'daki her (gizli olmayan, sunucu olmayan) alt komut tabloda olmalı: yeni komut eklenince test de eklenir.
         alt = next(x for x in iy.parser()._actions if x.__class__.__name__ == "_SubParsersAction")
@@ -581,7 +583,7 @@ class InceleArkaTest(V2Base):
 
 class SurumTest(unittest.TestCase):
     def test_version_and_usage_list_every_command(self):
-        self.assertEqual(iy.SURUM, "2.0.0")
+        self.assertEqual(iy.SURUM, "3.0.0")
         alt = next(x for x in iy.parser()._actions if x.__class__.__name__ == "_SubParsersAction")
         for ad in alt.choices:
             if not ad.startswith("_"):

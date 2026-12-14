@@ -1,6 +1,6 @@
 ---
 name: isci-yonet
-description: Claude Code, Codex ve Antigravity'yi birlikte kullandırır - hangisinde çalışıyorsan yönetici sensin, ötekileri başsız kipte işçi olarak çağırırsın. İş devret (calistir/devam; uzun işler --arka, bekle/durum/iptal; kota dolarsa --yedek), aynı soruya birden çok modelden anonim görüş al (danis), değişikliği başka modele yapılandırılmış kararla inceletir (incele), testi betiğe çalıştırtır (dogrula), yaz-doğrula-incele-düzelt döngüsü kurar (uygula-incele), bağımsız işleri ayrı git worktree'lerde paralel çalıştır (paralel/al/temizle). Sonucu fark ve testle sen doğrular, kararını (kabul/reddet) Beyin'e kaydedersin. Tetik - "codex'e yaptır", "astra'ya ver", "gemini'ye yaptır", "claude'a sor", "agy ile yaptır", "işi devret", "işçileri yönet", "ikinci görüş al", "öteki modellere sor", "bunu gemini incelesin", "paralel yaptır". Kullanma - kullanıcı işi senin yapmanı istediğinde, ses/video dinletmek (kulak-goz), başka birinin ajanıyla yazışmak (hivemind), bu oturum zaten İşçi Yönet'in başlattığı bir işçiyse.
+description: Claude Code, Codex ve Antigravity'yi birlikte kullandırır - hangisinde çalışıyorsan yönetici sensin, ötekileri başsız kipte işçi olarak çağırırsın. Hazır uzman ajanları (inceleme, güvenlik, test, hata ayıklama ...) çalıştır (ajan calistir). İş devret (calistir/devam, --arka, kota dolarsa --yedek), çok modelden anonim görüş al (danis), başka modele şemalı inceleme (incele), testi betiğe çalıştırt (dogrula), yaz-doğrula-incele-düzelt döngüsü (uygula-incele), paralel worktree işleri (paralel/al/temizle). Sonucu fark ve testle sen doğrular, kararını (kabul/reddet) Beyin'e kaydedersin. Tetik - "codex'e yaptır", "astra'ya ver", "gemini'ye yaptır", "claude'a sor", "agy ile yaptır", "işi devret", "işçileri yönet", "ikinci görüş al", "öteki modellere sor", "bunu gemini incelesin", "güvenlik denetimi yaptır". Kullanma - kullanıcı işi senin yapmanı istediğinde, ses/video (kulak-goz), başkasının ajanıyla yazışma (hivemind), bu oturum bir işçiyse.
 ---
 
 # İşçi Yönet
@@ -16,7 +16,7 @@ varsa önce onu oku. Güvenlik kuralları dışında ek önceliklidir.
 **Bu oturum bir işçiyse** (ortamda `ISCI_YONET_DERINLIK` 1+, ya da brief `[İşçi Yönet görevi ...]` ile
 başlıyorsa) bu skill'i kullanma: işini yap, raporla.
 
-**MCP araçları varsa onları kullan** (`isci_baslat`, `isci_bekle`, `isci_danis`, `isci_incele` +
+**MCP araçları varsa onları kullan** (`isci_ajan_liste`, `isci_ajan_calistir`, `isci_baslat`, `isci_bekle`, `isci_danis`, `isci_incele` +
 `isci_incele_sonuc`, `isci_uygula_incele` + `isci_dongu`, `isci_dogrula`, `isci_al`, `isci_kabul` ...).
 Başlatanlar hemen kimlik döner; bekleyenler en çok ~45 sn bekler, `calisiyor` dönerse aynı çağrıyı
 yinele. Yoksa aşağıdaki CLI komutları. Kurulum kullanıcının işidir: `mcp-kur --istemci claude|codex|agy`.
@@ -36,6 +36,7 @@ yinele. Yoksa aşağıdaki CLI komutları. Kurulum kullanıcının işidir: `mcp
 
 | Durum | Komut |
 | --- | --- |
+| İşin bir uzman yöntemi var (inceleme, güvenlik, test, hata ayıklama, refactor, doküman, UI, performans, sürüm notu) | `ajan calistir AD --dizin . --istek "..."` (aşağıda) |
 | Testi olan uygulama işi (önerilen) | `uygula-incele --arka` (aşağıda) |
 | Tek, net bir iş | `calistir` (gerekirse `devam`); birkaç dakikayı aşabilecekse `--arka` + `bekle` |
 | Hangi işçi, kurala göre seçilsin | `calistir --arac oto` (önce `yonlendir` ile bak) |
@@ -51,6 +52,29 @@ yinele. Yoksa aşağıdaki CLI komutları. Kurulum kullanıcının işidir: `mcp
 
 Küçük, belirsiz ya da senin bağlamına çok bağlı işleri kendin yap. Her devretme kullanıcının
 kotasını harcar: `danis` ve `incele` işçi sayısı kadar çağrı yapar.
+
+## Hazır ajanlar
+
+`ajan liste` hazır ajanları ve hangi işçide çalıştıklarını gösterir; `ajan goster AD` yöntemini. Her ajan
+işini nasıl yapacağını bilir (yöntem, kontrol listesi, sınırlar, rapor biçimi), doğru kipte çalışır
+(inceleyici/araştırmacı/planlayıcı salt okur; yazanlar ayrı worktree'de) ve inceleyiciler şemalı karar verir.
+`ajan calistir AD --dizin <proje> --istek "<görev>" [--arka] [--isci claude|codex|agy]`; işçi sırası:
+`ajan ata` kaydı, yoksa profilin sırasındaki ilk kurulu (zincirde ve kota beklemesinde olmayan) işçi; öteki
+kurulu işçiler otomatik yedektir. Sonra her işte olduğu gibi: `bekle`, farkı/testi kendin doğrula, `al --kapi`.
+
+| Ajan | Ne zaman |
+| --- | --- |
+| planlayici | büyük/belirsiz iş: seçenekler, adım planı, her adımın ajanı |
+| uygulayici | net özellik ya da düzeltme (worktree, test) |
+| kod-inceleyici / guvenlik-denetcisi | birleştirmeden önce doğruluk / güvenlik denetimi (şemalı karar) |
+| test-yazari / hata-ayiklayici | kapsam ekle / hatayı yeniden üret, kök neden, regresyon testi |
+| yeniden-duzenleyici / performans-analisti | davranışı koruyan refactor / ölçümle hızlandırma |
+| dokumantasyon-yazari / arayuz-gelistirici | doküman / frontend (varsayılan Gemini) |
+| arastirmaci / surum-hazirlayici | kanıtlı kod sorusu / changelog, PR metni |
+
+Kullanıcı kendi ajanını `ajan yeni AD [--kopya VAR]` ile ekler (`~/.isci-yonet/ajanlar/`, projede
+`.isci/ajanlar/`). `ajan aktar --istemci claude|codex|agy --yaz` ajanları istemcinin yerel alt ajanı
+yapar (atandığı işçi başka bir modelse "vekil": işi İşçi ile o modele verir); bunu kullanıcı ister.
 
 ## Önerilen akış
 

@@ -1,0 +1,64 @@
+# İşçi masaüstü uygulaması
+
+Tauri v2: Rust kabuk (`src-tauri/`) + sistemin web görünümü (macOS WebKit, Windows WebView2, Linux
+WebKitGTK) + framework'süz arayüz (`ui/`). Arayüz her işi `isci ... --json` komutuna yaptırır; Rust yalnız
+Python'u ve İşçi betiğini bulur, kullanıcının PATH'ini kurar, komutu konsol penceresi açmadan çalıştırır.
+
+## İlk açılış
+
+Paketler imzasızsa (imza secret'ları tanımlanmadan derlendiyse):
+
+- **macOS:** "doğrulanmamış geliştirici" ya da "hasarlı" uyarısı çıkar. Sistem Ayarları → Gizlilik ve
+  Güvenlik → **Yine de Aç**. Ya da Terminal'de: `xattr -dr com.apple.quarantine /Applications/Isci.app`
+- **Windows:** SmartScreen "Windows bilgisayarınızı korudu" der: **Ek bilgi → Yine de çalıştır**.
+- **Linux:** `.deb` için `sudo apt install ./Isci_*.deb`; `.AppImage` için `chmod +x` ve çalıştır.
+
+Uygulama açılınca **Entegrasyon** ekranından: MCP sunucusunu istemcilere bağla, hazır ajanları
+istemcilerin alt ajanı olarak aktar ve terminal için `isci` komutunu kur (macOS/Linux `~/.local/bin/isci`,
+Windows `%LOCALAPPDATA%\Isci\bin\isci.cmd`, kullanıcı PATH'ine eklenir).
+
+## Python
+
+Sırayla: `ISCI_PYTHON` ortam değişkeni → uygulamanın içindeki Python (CI paketlerinde
+python-build-standalone, ~25 MB) → sistemdeki `python3`/`python` (3.10+; Windows Mağazası yer tutucusu
+atlanır). macOS'ta Finder'dan açılan uygulamalar kabuk PATH'ini görmez: uygulama giriş kabuğunun PATH'ini
+(`$SHELL -lc`), Homebrew, `~/.local/bin`, npm/volta/bun ve en yeni nvm klasörünü ekler; böylece `claude`,
+`codex`, `agy` bulunur.
+
+## Derleme
+
+```bash
+cd isci/masaustu
+npm ci                                              # yalnız Tauri CLI (önceden derlenmiş ikili)
+npx tauri dev                                       # geliştirme: depodaki src/isci/ kullanılır
+python3 ../araclar/python_hazirla.py --hedef aarch64-apple-darwin   # isteğe bağlı: gömülü Python
+npx tauri build --config src-tauri/tauri.python.json                # gömülü Python'la paket
+npx tauri build                                     # sistem Python'unu kullanan paket
+```
+
+Linux bağımlılıkları: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev
+libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev libxdo-dev patchelf`. Simge:
+`python3 ../araclar/ikon.py ../araclar/app-icon.png && cd src-tauri && npx tauri icon ../../araclar/app-icon.png`.
+
+Windows ve macOS paketleri GitHub Actions'ta üretilir (`.github/workflows/isci.yml`): `isci-v3.0.0` gibi
+bir etiket gönder ya da Actions → "İşçi" → Run workflow (paketle). Sonuç taslak bir GitHub sürümüne ve iş
+akışı çıktılarına yüklenir.
+
+## İmza (isteğe bağlı)
+
+Depo secret'ları tanımlıysa tauri-action imzalar ve noter onayı alır:
+
+| Secret | Ne |
+| --- | --- |
+| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | Developer ID Application sertifikası (.p12, base64) ve parolası |
+| `APPLE_SIGNING_IDENTITY` | ör. `Developer ID Application: Ad (TAKIMID)` |
+| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | Noter onayı (uygulamaya özel parola) |
+
+Windows imzası için `bundle.windows.certificateThumbprint` ya da `signCommand` (Azure Trusted Signing vb.)
+`tauri.conf.json`'a eklenir.
+
+## Güvenlik
+
+İçerik Güvenlik Politikası `default-src 'self'`: arayüz dış kaynak yüklemez. Arayüz yalnız dört komut
+çağırır (`isci`, `ortam`, `cli_kur`, `klasor_ac`) ve klasör seçiciyi kullanır (`dialog:allow-open`).
+İşçi raporları ve farklar her zaman metin olarak (textContent) gösterilir; HTML olarak yorumlanmaz.

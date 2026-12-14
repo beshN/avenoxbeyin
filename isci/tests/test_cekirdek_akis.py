@@ -1,6 +1,6 @@
-"""extras/isci-yonet akışı: doğrulama kapısı (dogrula, al --kapi), yapılandırılmış ve birleşik inceleme
+"""İşçi akışı: doğrulama kapısı (dogrula, al --kapi), yapılandırılmış ve birleşik inceleme
 (incele, --is ile aile dışlama, büyük farkta kendi okuma) ve uygula-incele döngüsü. Ağ yok, gerçek CLI
-yok: tests/fixtures/isci_yonet_fake_cli.py üç CLI'ı taklit eder (FAKE_INCELEME ile inceleme kararı)."""
+yok: tests/fixtures/sahte_cli.py üç CLI'ı taklit eder (FAKE_INCELEME ile inceleme kararı)."""
 import importlib.util
 import json
 import os
@@ -11,7 +11,7 @@ import sys
 import time
 import unittest
 
-_YOL = Path(__file__).resolve().parent / "v3_extras_isci_yonet_test.py"
+_YOL = Path(__file__).resolve().parent / "test_cekirdek.py"
 _spec = importlib.util.spec_from_file_location("isci_yonet_test_temeli", _YOL)
 _temel = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_temel)
