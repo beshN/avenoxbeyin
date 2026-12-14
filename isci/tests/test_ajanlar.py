@@ -55,7 +55,8 @@ Deneme ajanının yöntem metni, en az yirmi karakter: YONTEM-ISARETI.
 
 class Taban(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # Windows: biten koşucu günlüğü bir an kilitli kalabilir; temizlik testi düşürmesin.
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.kok = Path(self.tmp.name)
         self.ev = self.kok / "ev"
         self.ev.mkdir()
@@ -248,6 +249,7 @@ class Calistirma(Taban):
     def test_yazan_ajan_worktree_de_calisir(self):
         g = ["git", "-C", str(self.proje), "-c", "user.name=t", "-c", "user.email=t@t"]
         subprocess.run([*g, "init", "-q"], check=True)
+        subprocess.run([*g, "config", "core.autocrlf", "false"], check=True)
         (self.proje / "a.txt").write_text("a\n", encoding="utf-8")
         subprocess.run([*g, "add", "."], check=True)
         subprocess.run([*g, "commit", "-qm", "ilk"], check=True)

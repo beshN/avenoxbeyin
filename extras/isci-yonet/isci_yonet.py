@@ -1093,10 +1093,10 @@ def _tur_calistir(d, meta, tur, cmd, girdi, zaman_asimi, istek=None):
         except Hata as e:  # kurulum başarısız: işçi çağrılmaz, iş açık bir hatayla kapanır
             meta.update({"durum": "hata", "son_cikis_kodu": 1, "hata": gizle(str(e)), "bitis": _simdi(),
                          "tur_kullanim": None, "hata_turu": "diger"})
+            with contextlib.suppress(Exception):
+                _beyin_is_sonrasi(d, meta)  # sonuc.json'dan önce (bkz. aşağıdaki not)
             _tur_kapat(d, meta, {}, time.monotonic() - basla)
             _iptal_temizle(d)
-            with contextlib.suppress(Exception):
-                _beyin_is_sonrasi(d, meta)
             return meta
 
     def basladi(pid):
@@ -1110,10 +1110,10 @@ def _tur_calistir(d, meta, tur, cmd, girdi, zaman_asimi, istek=None):
         meta.update({"durum": "iptal" if iptal else "hata", "son_cikis_kodu": 130 if iptal else 1,
                      "hata": str(e) or type(e).__name__, "bitis": _simdi(), "tur_kullanim": None})
         with contextlib.suppress(Exception):
+            _beyin_is_sonrasi(d, meta)  # sonuc.json'dan önce (bkz. aşağıdaki not)
+        with contextlib.suppress(Exception):
             _tur_kapat(d, meta, {}, time.monotonic() - basla)
         _iptal_temizle(d)
-        with contextlib.suppress(Exception):
-            _beyin_is_sonrasi(d, meta)
         raise
     tur_kullanim = dict(durum.get("kullanim") or {})
     if durum.get("maliyet_usd") is not None:
@@ -1163,11 +1163,12 @@ def _tur_calistir(d, meta, tur, cmd, girdi, zaman_asimi, istek=None):
             yedege_gec(d, meta, istek)
         except Exception as e:
             meta["yedek_atlandi"] = f"yedek başlatılamadı: {e}"
-    _tur_kapat(d, meta, durum, time.monotonic() - basla)
-    _iptal_temizle(d)  # tur bitti: bu turun iptal bayrağı sonraki doğrulamayı ya da turu durdurmasın
     # Ön planda da arka planda (koşucu) da aynı yer: başarısız işin sahiplendiği Beyin görevi bırakılır.
+    # sonuc.json'dan ÖNCE: `bekle` işi bitmiş gördüğünde görev çoktan bırakılmış olsun (yarış yok).
     with contextlib.suppress(Exception):
         _beyin_is_sonrasi(d, meta)
+    _tur_kapat(d, meta, durum, time.monotonic() - basla)
+    _iptal_temizle(d)  # tur bitti: bu turun iptal bayrağı sonraki doğrulamayı ya da turu durdurmasın
     if yedek_uygun and not meta.get("arka"):
         try:
             yedege_gec(d, meta, istek)

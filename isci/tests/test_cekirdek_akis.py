@@ -4,6 +4,7 @@ yok: tests/fixtures/sahte_cli.py üç CLI'ı taklit eder (FAKE_INCELEME ile ince
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -83,7 +84,11 @@ class DogrulamaTest(AkisBase):
         self.assertTrue(kapi["gecti"])
         self.assertEqual(kapi["cikis_kodu"], 0)
         self.assertEqual(kapi["tur"], 1)
-        self.assertIn("CWD=" + str(Path(meta["dizin"]).resolve()), Path(kapi["cikti_yolu"]).read_text(encoding="utf-8"))
+        cikti = Path(kapi["cikti_yolu"]).read_text(encoding="utf-8")
+        cwd = re.search(r"^CWD=(.+)$", cikti, re.M)
+        self.assertTrue(cwd, cikti)
+        # Windows kısa (RUNNER~1) ve uzun yol biçimleri aynı klasördür: yolları değil klasörü karşılaştır.
+        self.assertTrue(os.path.samefile(cwd.group(1).strip(), meta["dizin"]), cikti)
         sonuc = self.sonuc(kimlik)["dogrulama"]
         for alan in ("komut", "cikis_kodu", "sure", "cikti_yolu"):
             self.assertIn(alan, sonuc)

@@ -43,7 +43,8 @@ def git(dizin, *args):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # Windows: biten koşucu günlüğü bir an kilitli kalabilir; temizlik testi düşürmesin.
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.tmp.name)
         self.home = self.root / "home"
         self.proj = self.root / "proj"
@@ -74,6 +75,7 @@ class Base(unittest.TestCase):
 
     def git_proj(self):
         git(self.proj, "init", "-q")
+        git(self.proj, "config", "core.autocrlf", "false")  # Windows runner'ları true getirir: baytlar aynen kalsın
         (self.proj / "a.txt").write_text("a\n", encoding="utf-8")
         git(self.proj, "add", ".")
         git(self.proj, "commit", "-qm", "ilk")

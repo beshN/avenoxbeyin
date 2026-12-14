@@ -46,7 +46,7 @@ PROJE_KLASORU = "🏰 300-Projects"
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="isci-yonet-beyin-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="isci-yonet-beyin-", ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.vault = self.root / "Kasa"
@@ -139,6 +139,7 @@ class KabulReddetTest(Base):
     def test_kabul_writes_one_idempotent_receipt_from_manager_facts(self):
         os.environ["ISCI_YONET_KASA"] = str(self.vault)
         subprocess.run(["git", "-C", str(self.proj), "init", "-q"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(self.proj), "config", "core.autocrlf", "false"], check=True)
         kod, out, err, kimlik = self.calistir("--kuralsiz")
         self.assertEqual(kod, 0, err)
         once = self.receipt_count()
@@ -215,6 +216,13 @@ class KabulReddetTest(Base):
 
 
 class KurallarTest(Base):
+    def kural_tanisi(self, kimlik):
+        """Kurallar istemde yoksa nedenini göster (Windows CI'da yerel olarak yeniden üretilemeyen durumlar)."""
+        try:
+            return json.dumps(self.meta(kimlik).get("beyin"), ensure_ascii=False)[:3000]
+        except Exception as e:  # tanı, asıl hatayı gizlemesin
+            return f"meta okunamadı: {e}"
+
     PROJE = "# Uygulama kuralları\n\n- Testleri pytest ile çalıştır. **neden:** ekip böyle istiyor\n"
     GENEL = ("# Kullanıcının düzeltmeleri\n\n- Yanıtları Türkçe yaz.\n"
              "- [kapsam: Baska] Başka projenin gizli kuralı.\n"
@@ -228,7 +236,7 @@ class KurallarTest(Base):
         self.assertEqual(kod, 0, err)
         istem = self.istemler()[-1]
         self.assertTrue(istem.startswith("[İşçi Yönet görevi"))  # işçi işareti yine ilk satırda
-        self.assertIn("--- PROJE KURALLARI (Beyin) ---", istem)
+        self.assertIn("--- PROJE KURALLARI (Beyin) ---", istem, self.kural_tanisi(kimlik))
         self.assertIn("Testleri pytest ile çalıştır", istem)
         self.assertIn("Yanıtları Türkçe yaz", istem)
         self.assertIn("tarih biçimi ISO", istem)
@@ -247,7 +255,7 @@ class KurallarTest(Base):
         _, _, _, kimlik = self.calistir()
         istem = self.istemler()[-1]
         self.assertNotIn("pytest", istem)
-        self.assertIn("Yanıtları Türkçe yaz", istem)
+        self.assertIn("Yanıtları Türkçe yaz", istem, self.kural_tanisi(kimlik))
         self.assertEqual(self.meta(kimlik)["beyin"]["kurallar"]["gizlenen"], [f"{PROJE_KLASORU}/Uygulama/Kurallar.md"])
         self.calistir("--kuralsiz")
         self.assertNotIn("PROJE KURALLARI", self.istemler()[-1])
@@ -265,6 +273,7 @@ class KurallarTest(Base):
         baska.mkdir()
         self.cli("calistir", "--arac", "codex", "--dizin", str(baska), stdin="görev\n")
         istem = self.istemler()[-1]
+        self.assertIn("--- PROJE KURALLARI", istem, self.kural_tanisi(sorted((self.home / "isler").iterdir())[-1].name))
         bolum = istem[istem.index("--- PROJE KURALLARI"):istem.index("--- PROJE KURALLARI SON ---")]
         self.assertLessEqual(len(bolum), iy.KURAL_SINIRI)
         self.assertIn("kısaltıldı", bolum)

@@ -43,6 +43,20 @@ class V2Base(Base):
             os.environ.pop(ad, None)
         super().tearDown()
 
+    def sarmalayicilar(self, *araclar):
+        """Arka plan koşucusu ayrı süreçtir, yamalanan _bul'u görmez: yedek işçiyi PATH'te bulsun diye sahte
+        CLI'lar için PATH sarmalayıcıları (gerçek claude/codex/agy kurulu olmayan CI'da da)."""
+        bin_ = self.root / "sahte-bin"
+        bin_.mkdir(exist_ok=True)
+        for arac in araclar:
+            if os.name == "nt":
+                (bin_ / f"{arac}.cmd").write_text(f'@"{sys.executable}" "{FAKE}" {arac} %*\r\n', encoding="utf-8")
+            else:
+                yol = bin_ / arac
+                yol.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" {arac} "$@"\n', encoding="utf-8")
+                yol.chmod(0o755)
+        os.environ["PATH"] = str(bin_) + os.pathsep + os.environ.get("PATH", "")
+
     def isler(self):
         yer = self.home / "isler"
         return {p.name for p in yer.iterdir()} if yer.is_dir() else set()
@@ -255,6 +269,7 @@ class HataTuruTest(V2Base):
     @unittest.skipUnless(HAS_GIT, "git yok")
     def test_yedek_in_background_and_bekle_follows_the_chain(self):
         os.environ["FAKE_MOD_CODEX"] = "kota"
+        self.sarmalayicilar("codex", "claude")
         kimlikler, kod, out, err = self.calistir("codex", "--yedek", "claude", "--arka")
         self.assertEqual(kod, 0, err)
         (ilk,) = kimlikler

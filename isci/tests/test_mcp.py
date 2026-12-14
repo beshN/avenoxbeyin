@@ -113,7 +113,8 @@ def metin(sonuc):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # Windows: biten koşucu günlüğü bir an kilitli kalabilir; temizlik testi düşürmesin.
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.tmp.name).resolve()
         self.home = self.root / "home"
         self.proj = self.root / "proj"
@@ -355,7 +356,7 @@ class FlowTest(Base):
     def test_incele_sends_the_diff_to_reviewers(self):
         if not any((Path(g) / "git").exists() for g in self.env["PATH"].split(os.pathsep)):
             self.skipTest("git yok")
-        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "ilk"]):
+        for args in (["init", "-q"], ["config", "core.autocrlf", "false"], ["add", "."], ["commit", "-qm", "ilk"]):
             if args[0] == "add":
                 (self.proj / "a.txt").write_text("a\n", encoding="utf-8")
             subprocess.run(["git", "-C", str(self.proj), "-c", "user.name=t", "-c", "user.email=t@t", *args],
@@ -379,7 +380,7 @@ def git_var(env):
 
 
 def git_kur(proj):
-    for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "ilk"]):
+    for args in (["init", "-q"], ["config", "core.autocrlf", "false"], ["add", "."], ["commit", "-qm", "ilk"]):
         if args[0] == "add":
             (proj / "a.txt").write_text("a\n", encoding="utf-8")
         subprocess.run(["git", "-C", str(proj), "-c", "user.name=t", "-c", "user.email=t@t", *args],
