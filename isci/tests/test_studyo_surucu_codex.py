@@ -213,9 +213,70 @@ class AkisTesti(CodexTemel):
         argv = s._argv()
         self.assertEqual(argv[:2], ["codex", "app-server"])
         joined = " ".join(argv)
-        self.assertIn("mcp_servers.isci.command=", joined)
-        self.assertIn("mcp_servers.isci.args=", joined)
+        self.assertIn("mcp_servers.isci-studyo.command=", joined)
+        self.assertIn("mcp_servers.isci-studyo.args=", joined)
         self.assertNotIn("danger", joined)
+
+    def test_mcp_notr_bicim_ve_env_toml_tablosu(self):
+        s = CodexSurucu(cwd=".", mod="plan", onsoz="", olay=self.top,
+                        mcp={"ad": "isci-studyo", "command": "/bin/py", "args": ["/x/mcp_studyo.py"],
+                             "env": {"ISCI_STUDYO_OTURUM": "o1", "B": 'iki"tirnak'}})
+        argv = s._argv()
+        self.assertIn('mcp_servers.isci-studyo.command="/bin/py"', argv)
+        self.assertIn('mcp_servers.isci-studyo.args=["/x/mcp_studyo.py"]', argv)
+        # gerçek codex JSON nesnesini reddeder (canlı doğrulama): TOML satır içi tablo olmalı
+        self.assertIn('mcp_servers.isci-studyo.env={"ISCI_STUDYO_OTURUM" = "o1", "B" = "iki\\"tirnak"}', argv)
+
+    def test_mcp_yoksa_argv_temiz(self):
+        s = CodexSurucu(cwd=".", mod="plan", onsoz="", olay=self.top)
+        self.assertNotIn("-c", s._argv())
+
+
+class McpOnayTesti(CodexTemel):
+    """Gerçek codex kaydındaki mcpServer/elicitation/request (canlı doğrulama fixture'ı)."""
+
+    def _kayit(self):
+        satirlar = (Path(__file__).resolve().parent / "fixtures" / "protokol" / "codex_mcp.jsonl").read_text(
+            encoding="utf-8").splitlines()
+        return [json.loads(s[3:]) for s in satirlar if s.startswith("<< ")]
+
+    def _kur(self):
+        s = CodexSurucu(cwd=".", mod="onayli", onsoz="", olay=self.top)
+        yazilan = []
+        s._yaz = yazilan.append
+        for o in self._kayit():
+            if o.get("method") == "mcpServer/elicitation/request":
+                s._mesaj(o)
+        return s, yazilan
+
+    def test_elicitation_onay_olur(self):
+        s, _ = self._kur()
+        on = [o for o in self.top.olaylar if o["tur"] == "onay_iste"]
+        self.assertEqual(len(on), 1)
+        self.assertEqual((on[0]["ad"], on[0]["ozet"]), ("mcp", "mcp__isci-studyo__yanki"))
+        self.assertEqual(on[0]["ayrinti"], {"metin": "merhaba"})
+
+    def test_elicitation_izin_ve_red(self):
+        for karar, beklenen in (("izin", "accept"), ("oturum_boyu", "accept"), ("red", "decline")):
+            s, yazilan = self._kur()
+            kimlik = [o for o in self.top.olaylar if o["tur"] == "onay_iste"][-1]["kimlik"]
+            s.onay_cevapla(kimlik, karar)
+            self.assertEqual(yazilan[-1]["id"], int(kimlik))
+            self.assertEqual(yazilan[-1]["result"]["action"], beklenen)
+            if karar == "oturum_boyu":
+                self.assertEqual(yazilan[-1]["result"]["_meta"], {"persist": "session"})
+            s.onay_cevapla(kimlik, karar)  # tekrar: yok sayılır
+            self.assertEqual(len(yazilan), 1)
+
+    def test_mcp_arac_ogesi(self):
+        s = CodexSurucu(cwd=".", mod="onayli", onsoz="", olay=self.top)
+        bitenler = [o for o in self._kayit() if o.get("method") == "item/completed"
+                    and (o["params"]["item"].get("type") == "mcpToolCall")]
+        self.assertEqual(len(bitenler), 1)
+        s._mesaj(bitenler[0])
+        a = [o for o in self.top.olaylar if o["tur"] == "arac"][0]
+        self.assertEqual((a["ad"], a["ozet"], a["durum"], a["cikti"]),
+                         ("mcp", "mcp__isci-studyo__yanki", "bitti", "yanki: merhaba"))
 
 
 class OnayTesti(CodexTemel):

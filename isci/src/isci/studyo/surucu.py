@@ -30,6 +30,18 @@ def hata_siniflandir(metin: str) -> str:
     return "diger"
 
 
+MCP_VARSAYILAN_AD = "isci-studyo"
+
+
+def mcp_nesne(mcp: dict | None) -> dict | None:
+    """Nötr MCP tanımını ({"ad","command","args","env"}) doğrular; (ad, command, args, env) sözlüğü döner."""
+    if not mcp:
+        return None
+    return {"ad": str(mcp.get("ad") or MCP_VARSAYILAN_AD), "command": str(mcp["command"]),
+            "args": [str(a) for a in (mcp.get("args") or [])],
+            "env": {str(k): str(v) for k, v in (mcp.get("env") or {}).items()}}
+
+
 class Surucu:
     def __init__(self, *, cwd: str, mod: str, onsoz: str, olay: Callable[[dict], None],
                  model: str | None = None, devam: str | None = None, mcp: dict | None = None,

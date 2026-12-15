@@ -7,7 +7,7 @@ import uuid
 
 from studyo import olaylar
 from studyo.surec import AltSurec
-from studyo.surucu import MODLAR, Surucu, SurucuHatasi, hata_siniflandir, surec_canli
+from studyo.surucu import MODLAR, Surucu, SurucuHatasi, hata_siniflandir, mcp_nesne, surec_canli
 
 _MOD_ESLEME = {"plan": "plan", "onayli": "manual", "otonom": "acceptEdits"}
 _ARAC_ESLEME = {
@@ -61,8 +61,10 @@ class ClaudeSurucu(Surucu):
         if self.mcp:
             if self._mcp_dosya is None:
                 fd, self._mcp_dosya = tempfile.mkstemp(prefix="isci-mcp-", suffix=".json")
+                m = mcp_nesne(self.mcp)
+                sunucu = {"type": "stdio", "command": m["command"], "args": m["args"], "env": m["env"]}
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"mcpServers": self.mcp}, f, ensure_ascii=False)
+                    json.dump({"mcpServers": {m["ad"]: sunucu}}, f, ensure_ascii=False)
             a += ["--mcp-config", self._mcp_dosya]
         if self.izinli_araclar:
             a += ["--allowedTools", ",".join(self.izinli_araclar)]

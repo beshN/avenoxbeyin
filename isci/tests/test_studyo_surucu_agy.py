@@ -219,6 +219,35 @@ class AgyTest(unittest.TestCase):
         self.t.bekle(lambda o: o["tur"] == "hata")
         self.assertEqual(self.t.tur("tur_bitti")[-1]["durum"], "hata")
 
+    # -- MCP (Faz 2) ---------------------------------------------------------------
+    def test_session_new_mcp_servers_bicimi(self):
+        self.kur(mcp={"ad": "isci-studyo", "command": "/bin/py", "args": ["/x/mcp_studyo.py"],
+                      "env": {"ISCI_STUDYO_OTURUM": "o1", "PYTHONUTF8": "1"}})
+        beklenen = [{"name": "isci-studyo", "command": "/bin/py", "args": ["/x/mcp_studyo.py"],
+                     "env": [{"name": "ISCI_STUDYO_OTURUM", "value": "o1"}, {"name": "PYTHONUTF8", "value": "1"}]}]
+        self.assertEqual(self.yontemler("session/new")[0]["params"]["mcpServers"], beklenen)
+
+    def test_session_load_mcp_servers(self):
+        self.kur(devam="eski-oturum", mcp={"ad": "isci-studyo", "command": "/bin/py", "args": [], "env": {}})
+        yuk = self.yontemler("session/load")[0]["params"]
+        self.assertEqual(yuk["mcpServers"], [{"name": "isci-studyo", "command": "/bin/py", "args": [], "env": []}])
+
+    def test_gercek_kayit_mcp_izni_ve_arac(self):
+        kayit = Path(__file__).resolve().parent / "fixtures" / "protokol" / "agy_mcp.jsonl"
+        s = surucu_agy.AgySurucu(cwd=".", mod="onayli", onsoz="", olay=self.t)
+        for satir in kayit.read_text(encoding="utf-8").splitlines():
+            if not satir.startswith("<< "):
+                continue
+            o = json.loads(satir[3:])
+            if o.get("method") == "session/request_permission":
+                s._isle(o)
+            elif o.get("method") == "session/update":
+                s._guncelle(o["params"]["update"])
+        onay = self.t.tur("onay_iste")[0]
+        self.assertEqual((onay["ad"], onay["ozet"]), ("mcp", "mcp__isci-studyo__yanki"))
+        bitis = [o for o in self.t.tur("arac") if o["ad"] == "mcp" and o["durum"] == "bitti"]
+        self.assertEqual(bitis[0]["cikti"], "yanki: merhaba")
+
 
 if __name__ == "__main__":
     unittest.main()

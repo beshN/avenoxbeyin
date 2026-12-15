@@ -236,6 +236,46 @@ class ClaudeTest(unittest.TestCase):
             s.baslat()
         self.assertEqual(c.exception.hata_turu, "kurulu_degil")
 
+    # -- MCP (Faz 2) ---------------------------------------------------------------
+    MCP = {"ad": "isci-studyo", "command": "/bin/py", "args": ["/x/mcp_studyo.py"],
+           "env": {"ISCI_STUDYO_OTURUM": "o1"}}
+
+    def test_mcp_config_dosyasi(self):
+        s = ClaudeSurucu(cwd=".", mod="onayli", onsoz="", olay=lambda o: None, mcp=self.MCP)
+        argv = s._argv_olustur()
+        yol = argv[argv.index("--mcp-config") + 1]
+        self.addCleanup(s.kapat)
+        veri = json.loads(Path(yol).read_text(encoding="utf-8"))
+        self.assertEqual(veri, {"mcpServers": {"isci-studyo": {
+            "type": "stdio", "command": "/bin/py", "args": ["/x/mcp_studyo.py"], "env": {"ISCI_STUDYO_OTURUM": "o1"}}}})
+        self.assertEqual(s._argv_olustur().count("--mcp-config"), 1)  # tekrar: aynı dosya
+
+    def test_mcp_dosyasi_kapat_sonrasi_silinir(self):
+        s = ClaudeSurucu(cwd=".", mod="onayli", onsoz="", olay=lambda o: None, mcp=self.MCP)
+        argv = s._argv_olustur()
+        yol = argv[argv.index("--mcp-config") + 1]
+        self.assertTrue(os.path.exists(yol))
+        s.kapat()
+        self.assertFalse(os.path.exists(yol))
+
+    def test_mcp_yoksa_bayrak_yok(self):
+        s = ClaudeSurucu(cwd=".", mod="onayli", onsoz="", olay=lambda o: None)
+        self.assertNotIn("--mcp-config", s._argv_olustur())
+
+    def test_gercek_kayit_mcp_izni(self):
+        t = Toplayici()
+        s = ClaudeSurucu(cwd=".", mod="onayli", onsoz="", olay=t)
+        kayit = KOK / "tests" / "fixtures" / "protokol" / "claude_mcp.jsonl"
+        for satir in kayit.read_text(encoding="utf-8").splitlines():
+            if satir.startswith("<< "):
+                try:
+                    s._satir_isle(json.loads(satir[3:]))
+                except ValueError:
+                    pass
+        onay = next(o for o in t.olaylar if o["tur"] == "onay_iste")
+        self.assertEqual((onay["ad"], onay["ozet"], onay["ayrinti"]), ("mcp", "mcp__isci-studyo__yanki", {"metin": "merhaba"}))
+        self.assertTrue(any(o["tur"] == "arac" and o["ad"] == "mcp" and o["cikti"] == "yanki: merhaba" for o in t.olaylar))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,13 +4,13 @@ import threading
 
 from studyo import olaylar
 from studyo.surec import AltSurec, isci_yonet
-from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, surec_canli
+from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, mcp_nesne, surec_canli
 
 _MOD_ESLEME = {"plan": "plan", "onayli": "default", "otonom": "accept-edits"}
 _ARAC_ESLEME = {
     "run_command": "komut", "write_file": "yaz", "write_to_file": "yaz", "create_file": "yaz",
     "edit_file": "duzenle", "replace_file_content": "duzenle", "read_file": "oku", "view_file": "oku",
-    "search_web": "web", "read_url_content": "web", "grep_search": "ara", "find_by_name": "ara",
+    "call_mcp_tool": "mcp", "search_web": "web", "read_url_content": "web", "grep_search": "ara", "find_by_name": "ara",
 }
 # delete/move dosya değiştirir: Plan modunda kapı bunları da reddeder.
 _KIND_ESLEME = {"execute": "komut", "edit": "duzenle", "delete": "duzenle", "move": "duzenle", "read": "oku",
@@ -36,6 +36,8 @@ def _arac_girdisi(c: dict) -> dict:
 def _arac_ozeti(c: dict) -> str:
     """Önce yapısal alanlar (komut satırı, yol, URL); modelin yazdığı `toolSummary` en son çaredir."""
     args = _arac_girdisi(c)
+    if c.get("name") == "call_mcp_tool" and args.get("ServerName") and args.get("ToolName"):
+        return f"mcp__{args['ServerName']}__{args['ToolName']}"  # Claude/Codex ile aynı biçim
     for k in ("CommandLine", *_YOL_ALANLARI, "Url", "Query"):
         if isinstance(args.get(k), str) and args[k]:
             return args[k]
@@ -107,7 +109,7 @@ class AgySurucu(Surucu):
         try:
             self._istek("initialize", {"protocolVersion": 1, "clientCapabilities": {
                 "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}})
-            mcp = []  # MCP sunucuları sonraki fazda
+            mcp = self._mcp_listesi()
             if self.devam:
                 r = self._istek("session/load", {"sessionId": self.devam, "cwd": self.cwd, "mcpServers": mcp})
                 self._oturum_id = r.get("sessionId") or self.devam
@@ -124,6 +126,13 @@ class AgySurucu(Surucu):
         except SurucuHatasi:
             self.kapat()
             raise
+
+    def _mcp_listesi(self) -> list:
+        m = mcp_nesne(self.mcp)
+        if m is None:
+            return []
+        return [{"name": m["ad"], "command": m["command"], "args": m["args"],
+                 "env": [{"name": k, "value": v} for k, v in m["env"].items()]}]
 
     def mod_degistir(self, mod: str) -> None:
         if mod not in _MOD_ESLEME:

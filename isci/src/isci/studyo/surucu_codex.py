@@ -7,7 +7,7 @@ from typing import Any
 
 from studyo import olaylar
 from studyo.surec import AltSurec
-from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, surec_canli
+from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, mcp_nesne, surec_canli
 
 SURUM = "0.1"
 # mod -> (sandbox, approvalPolicy); danger-full-access hiçbir modda yok
@@ -91,11 +91,14 @@ class CodexSurucu(Surucu):
             return list(self.argv)
         argv = ["codex", "app-server"]
         if self.mcp:
-            argv += ["-c", f"mcp_servers.isci.command={json.dumps(self.mcp['command'])}"]
-            if self.mcp.get("args"):
-                argv += ["-c", f"mcp_servers.isci.args={json.dumps(list(self.mcp['args']))}"]
-            if self.mcp.get("env"):
-                argv += ["-c", f"mcp_servers.isci.env={json.dumps(dict(self.mcp['env']))}"]
+            m = mcp_nesne(self.mcp)
+            on = f"mcp_servers.{m['ad']}"
+            argv += ["-c", f"{on}.command={json.dumps(m['command'])}"]
+            if m["args"]:
+                argv += ["-c", f"{on}.args={json.dumps(m['args'])}"]
+            if m["env"]:
+                tablo = ", ".join(f"{json.dumps(k)} = {json.dumps(v)}" for k, v in m["env"].items())
+                argv += ["-c", f"{on}.env={{{tablo}}}"]  # TOML satır içi tablo (JSON nesnesi kabul edilmez)
         return argv
 
     def _yaz(self, mesaj: dict) -> None:
@@ -214,7 +217,14 @@ class CodexSurucu(Surucu):
         if bek is None:  # bilinmeyen ya da zaten cevaplanmış
             return
         rpc_id, yontem, params = bek
-        if yontem == "item/permissions/requestApproval":
+        if yontem == "mcpServer/elicitation/request":
+            if karar == "red":
+                sonuc = {"action": "decline", "content": None}
+            else:
+                sonuc = {"action": "accept", "content": {}}
+                if karar == "oturum_boyu":
+                    sonuc["_meta"] = {"persist": "session"}
+        elif yontem == "item/permissions/requestApproval":
             if karar == "red":
                 sonuc = {"permissions": {}, "scope": "turn"}
             else:
@@ -283,7 +293,22 @@ class CodexSurucu(Surucu):
                 mesaj = e.get("message") or "codex hatası"
                 self.olay(olaylar.hata(mesaj, _hata_turu(e)))
 
+    def _mcp_onayi(self, rpc_id, params: dict) -> None:
+        """MCP araç izni `mcpServer/elicitation/request` (_meta.codex_approval_kind == mcp_tool_call) gelir."""
+        meta = params.get("_meta") or {}
+        sunucu, arac = params.get("serverName") or "", meta.get("tool_name") or ""
+        kimlik = str(rpc_id)
+        with self._kilit:
+            self._onaylar[kimlik] = (rpc_id, "mcpServer/elicitation/request", params)
+        girdi = meta.get("tool_params") if isinstance(meta.get("tool_params"), dict) else {}
+        # ad/ozet Claude ile aynı biçimde: mcp__<sunucu>__<araç> (onay kuralları tek biçime bakar)
+        self.olay(olaylar.onay_iste(kimlik, "mcp", f"mcp__{sunucu}__{arac}", girdi, ["izin", "oturum_boyu", "red"]))
+
     def _sunucu_istegi(self, rpc_id, yontem: str, params: dict) -> None:
+        if (yontem == "mcpServer/elicitation/request"
+                and (params.get("_meta") or {}).get("codex_approval_kind") == "mcp_tool_call"):
+            self._mcp_onayi(rpc_id, params)
+            return
         ad = _ONAY_YONTEMLERI.get(yontem)
         if ad is None:
             self._yaz({"id": rpc_id, "error": {"code": -32601, "message": f"desteklenmiyor: {yontem}"}})
@@ -314,6 +339,17 @@ class CodexSurucu(Surucu):
             self.olay(olaylar.arac(oge.get("id"), "komut", oge.get("command") or "", durum,
                                    girdi={"command": oge.get("command"), "cwd": oge.get("cwd")},
                                    cikti=oge.get("aggregatedOutput")))
+        elif tur == "mcpToolCall":
+            durum = "basladi" if basladi else ("hata" if oge.get("status") == "failed" else "bitti")
+            ozet = f"mcp__{oge.get('server')}__{oge.get('tool')}"
+            cikti = None
+            if not basladi:
+                parcalar = (oge.get("result") or {}).get("content") or []
+                cikti = "".join(b.get("text", "") for b in parcalar if isinstance(b, dict)) or \
+                    ((oge.get("error") or {}).get("message"))
+            self.olay(olaylar.arac(oge.get("id"), "mcp", ozet, durum,
+                                   girdi=oge.get("arguments") if isinstance(oge.get("arguments"), dict) else None,
+                                   cikti=cikti))
         elif tur == "fileChange":
             dosyalar = [c.get("path") for c in oge.get("changes") or [] if isinstance(c, dict) and c.get("path")]
             self._dosyalar[oge.get("id")] = dosyalar
