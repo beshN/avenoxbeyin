@@ -408,7 +408,7 @@ const sahteServis = (() => {
         codex: { kurulu: true, surum: "0.177.4", giris: true },
         agy: { kurulu: true, surum: "1.5.30", giris: null },
       },
-      kasa: "/Users/ornek/Beyin", surum: "0.0.0-deneme",
+      kasa: window.__MOCK_KASA__ === undefined ? "/Users/ornek/Beyin" : window.__MOCK_KASA__, surum: "0.0.0-deneme",
     }),
     "is.liste": () => isler.map((i) => ({ ...i })),
     "is.olustur": (p) => {
@@ -419,7 +419,9 @@ const sahteServis = (() => {
         varsayilan_model: p.varsayilan_model || "claude", izinli_modeller: p.izinli_modeller || ["claude", "codex", "agy"],
         test_komutu: p.test_komutu || "", izinli_komutlar: p.izinli_komutlar || [], codex_ag: !!p.codex_ag, beyin: null, olusturma: iso(simdiSn()) };
       isler.push(is);
-      return p.tur === "kod" ? { ...is, uyari: "git_yok" } : { ...is };
+      const yanit = p.tur === "kod" ? { ...is, uyari: "git_yok" } : { ...is };
+      if (p.beyin) yanit.beyin_durum = { durum: "elle", komut: `cd "${is.klasor}" && python3 beyin.py bagla --ad "${ad}"`, hata: "deneme kipinde otomatik bağlanmaz" };
+      return yanit;
     },
     "is.guncelle": ({ kimlik, ...alan }) => Object.assign(isAl(kimlik), alan),
     "is.kaldir": ({ kimlik }) => { isler.splice(isler.indexOf(isAl(kimlik)), 1); return null; },
@@ -464,14 +466,21 @@ const sahteServis = (() => {
       degisiklikler.set(oturum, (degisiklikler.get(oturum) || []).filter((d) => d.yol !== yol));
       return { tamam: true };
     },
-    "dosya.liste": ({ is }) => {
+    "dosya.liste": ({ is, alt }) => {
       const i = isAl(is);
+      if (alt === "ciktilar") return [{ ad: "kapak.png", yol: "ciktilar/kapak.png", klasor: false, boyut: 70, degisme: T0 }];
+      if (alt) return [];
       return i.tur === "uretim"
         ? [{ ad: "referanslar", yol: "referanslar", klasor: true, boyut: 0, degisme: T0 }, { ad: "ciktilar", yol: "ciktilar", klasor: true, boyut: 0, degisme: T0 },
           { ad: "notlar", yol: "notlar", klasor: true, boyut: 0, degisme: T0 }]
         : [{ ad: "src", yol: "src", klasor: true, boyut: 0, degisme: T0 }, { ad: "README.md", yol: "README.md", klasor: false, boyut: 812, degisme: T0 }];
     },
-    "dosya.oku": ({ yol }) => (/\.md$/.test(yol) ? { tur: "markdown", icerik: "# Başlık\n\nÖrnek içerik." } : { tur: "metin", icerik: "Merhaba dünya\n" }),
+    "dosya.oku": ({ yol }) => {
+      if (/\.png$/i.test(yol)) return { tur: "gorsel", mime: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" };
+      if (/\.(mp4|webm|mov)$/i.test(yol)) return { tur: "video", yol: "/Users/ornek/Kanal İşleri/" + yol };
+      if (/\.(mp3|wav|ogg)$/i.test(yol)) return { tur: "ses", yol: "/Users/ornek/Kanal İşleri/" + yol };
+      return /\.md$/.test(yol) ? { tur: "markdown", icerik: "# Başlık\n\nÖrnek içerik." } : { tur: "metin", icerik: "Merhaba dünya\n" };
+    },
     "cikti.kaydet": ({ yol }) => ({ hedef: "ciktilar/" + yol.split("/").pop() }),
     "kota.oku": () => JSON.parse(JSON.stringify(kota)),
   };

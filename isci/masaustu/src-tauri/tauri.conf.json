@@ -19,7 +19,7 @@
     ],
     "security": {
       "assetProtocol": { "enable": true, "scope": { "allow": ["$HOME/**"], "deny": [] } },
-      "csp": "default-src 'self'; img-src 'self' data: asset: http://asset.localhost; media-src asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: asset: http://asset.localhost; media-src asset: http://asset.localhost; object-src data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {

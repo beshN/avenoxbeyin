@@ -8,9 +8,21 @@ import isler from "./js/isler.js";
 import yeni from "./js/yeni.js";
 import entegrasyon from "./js/entegrasyon.js";
 import ayarlar from "./js/ayarlar.js";
-import { kabukKur, kabukAbone, studyoEkranlari } from "./js/studyo/kabuk.js";
+import { kabukKur, kabukAbone, studyoEkranlari, yuvalar } from "./js/studyo/kabuk.js";
+import { sagPaneliBagla } from "./js/studyo/onizleme.js";
+import { isSihirbazi } from "./js/studyo/is_sihirbazi.js";
+import { ilkAcilis, ilkAcilisGerekli } from "./js/studyo/ilk_acilis.js";
+import { istek } from "./js/servis.js";
 
-const [sohbet, dosyalar, yeniIs] = studyoEkranlari;
+const [sohbet, dosyalar] = studyoEkranlari;
+// Yeni iş: sihirbaz modal olarak açılır; bitince sohbete geçilir.
+const yeniIs = {
+  ad: "yeni-is", baslik: "Yeni iş", ikon: "yeni",
+  ciz(kok) {
+    bosalt(kok, h("div.bos-durum.orta", h("h3", "Yeni iş"), h("p", "Sihirbaz açılıyor…")));
+    isSihirbazi().then(() => window.isciGit?.("sohbet"));
+  },
+};
 isler.menu = "İşler (arka plan)";
 ayarlar.menu = "Modeller / Ayarlar";
 // İlk altısı sol menüde sırayla Ctrl/⌘+1..6 kısayoludur; sonrakiler menüde yok, yalnız adresle açılır.
@@ -22,6 +34,7 @@ async function basla() {
     await import("./mock.js");
   }
   kabukKur(document.getElementById("uygulama"), { ekranlar: EKRANLAR });
+  sagPaneliBagla(yuvalar.sag);
   kisayollar();
   let o;
   try {
@@ -33,6 +46,16 @@ async function basla() {
   document.getElementById("marka-surum").textContent = o?.surum ? "v" + o.surum : "";
   if (o?.hata) { kurulumEkrani(o); return; }
   baslatUygulama();
+  ilkAcilisKontrol();
+}
+
+// İlk açılış yalnız hiç iş yokken ve daha önce tamamlanmadıysa gösterilir.
+async function ilkAcilisKontrol() {
+  if (!ilkAcilisGerekli()) return;
+  try {
+    const liste = (await istek("is.liste")) || [];
+    if (!liste.length) await ilkAcilis();
+  } catch { /* servis hazır değilse sonraki açılışta */ }
 }
 
 function baslatUygulama() {
