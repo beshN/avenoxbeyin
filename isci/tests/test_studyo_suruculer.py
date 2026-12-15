@@ -18,6 +18,19 @@ from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, surucu_olustur
 
 
 def _canli(pid: int) -> bool:
+    if os.name == "nt":  # Windows'ta os.kill(pid, 0) süreci sonlandırır / WinError 87 verir
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        tutamak = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not tutamak:
+            return False
+        try:
+            kod = ctypes.c_ulong()
+            if not k32.GetExitCodeProcess(tutamak, ctypes.byref(kod)):
+                return False
+            return kod.value == 259  # STILL_ACTIVE
+        finally:
+            k32.CloseHandle(tutamak)
     try:
         os.kill(pid, 0)
     except OSError:
