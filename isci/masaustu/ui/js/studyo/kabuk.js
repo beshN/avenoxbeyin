@@ -49,7 +49,7 @@ export async function yeniSohbet() {
   const is = aktifIsAl();
   if (!is) return null;
   try {
-    const o = await istek("oturum.ac", { is: is.kimlik, model: is.varsayilan_model || "claude", mod: "onayli" });
+    const o = await istek("oturum.ac", { is: is.kimlik, model: is.varsayilan_model || "claude", mod: "tam" });
     window.dispatchEvent(new CustomEvent("isci:oturum-acildi", { detail: { oturum: o.kimlik, is: is.kimlik } }));
     await oturumlariYenile([is.kimlik]);
     durumDegistir({ aktifOturum: o.kimlik });

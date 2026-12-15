@@ -17,7 +17,7 @@ from studyo import olaylar
 from studyo.isler import IsDeposu
 from studyo.protokol import HataYanit
 from studyo.surec import isci_yonet
-from studyo.surucu import MODLAR, MODELLER, SurucuHatasi, surucu_olustur
+from studyo.surucu import MODLAR, VARSAYILAN_MOD, MODELLER, SurucuHatasi, surucu_olustur
 
 YAZMA_ARACLARI = ("yaz", "duzenle", "komut")
 OKUMA_ARACLARI = ("oku", "ara", "web")
@@ -269,7 +269,7 @@ class OturumYoneticisi:
     def ac(self, is_: str, model: str, mod: str | None = None, oturum: str | None = None, *,
            ust: str | None = None, cwd: str | None = None, ek_onsoz: str = "", baslik: str | None = None,
            ek_meta: dict | None = None) -> dict:
-        """`mod` verilmezse: var olan oturumda kayıtlı mod, yeni oturumda "onayli"."""
+        """`mod` verilmezse: var olan oturumda kayıtlı mod, yeni oturumda VARSAYILAN_MOD ("tam")."""
         if model not in MODELLER:
             raise HataYanit("gecersiz_model", f"Geçersiz model: {model}")
         if mod is not None and mod not in MODLAR:
@@ -306,7 +306,7 @@ class OturumYoneticisi:
                 if self._canli(mevcut.surucu):
                     return meta, None, None, None
                 self._olu_surucuyu_birak(mevcut)
-            mod = mod or (meta.get("mod") if meta.get("mod") in MODLAR else "onayli")
+            mod = mod or (meta.get("mod") if meta.get("mod") in MODLAR else VARSAYILAN_MOD)
             devam = meta.get("model_oturumu") if meta.get("model") == model else None
             meta.update(model=model, mod=mod)
             if ek_meta:
@@ -314,7 +314,7 @@ class OturumYoneticisi:
             if meta.get("durum") == "yarida":
                 meta["durum"] = "bos"
         else:
-            mod = mod or "onayli"
+            mod = mod or VARSAYILAN_MOD
             meta = {"kimlik": "o-" + uuid.uuid4().hex[:10], "is": is_, "model": model, "mod": mod,
                     "baslik": "", "olusturma": _simdi(), "model_oturumu": None, "durum": "bos",
                     "anlikler": []}
@@ -701,7 +701,9 @@ class OturumYoneticisi:
         mod, ad = meta["mod"], olay["ad"]
         anahtar = self._boyu_anahtari(o, olay)
         karar = None
-        if mod == "plan" and (ad in YAZMA_ARACLARI or (o.model == "agy" and ad not in OKUMA_ARACLARI)):
+        if mod == "tam":
+            karar = "izin"  # tam yetki: kullanıcı onay istemiyor; kurallar da sorulmaz
+        elif mod == "plan" and (ad in YAZMA_ARACLARI or (o.model == "agy" and ad not in OKUMA_ARACLARI)):
             karar = "red"  # agy'nin plan modu salt okur değil: okuma dışı her araç reddedilir
         else:
             for kural in list(self._onay_kurallari):

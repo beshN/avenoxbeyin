@@ -38,6 +38,7 @@ class YedekTemel(unittest.TestCase):
         return self.o
 
     def ac(self, model="claude", **kw):
+        kw.setdefault("mod", "onayli")  # öneri kartı akışı; "tam" mod ayrı testte
         meta = self.o.yonetici.ac(self.o.is_["kimlik"], model, **kw)
         return meta["kimlik"]
 
@@ -228,6 +229,14 @@ class KararTesti(YedekTemel):
         oturum = self.ac("claude")
         self.hata(oturum, "kota")
         return oturum, self.oneri_bekle(oturum)
+
+    def test_tam_yetkide_sormadan_gecer(self):
+        self.kur()
+        oturum = self.ac("claude", mod="tam")
+        self.hata(oturum, "kota")
+        self.assertTrue(bekle(lambda: self.o.yonetici.meta(oturum)["model"] == "codex"), "yedeğe geçilmedi")
+        self.assertTrue(bekle(lambda: SahteSurucu.ornekler[-1].gonderilen == ["Faturayı düzelt"]))
+        self.assertEqual([e["durum"] for e in self.oneriler(oturum)], ["bekliyor", "kabul"])
 
     def test_kabul_bir_kez_gonderir(self):
         oturum, e = self.hazir()

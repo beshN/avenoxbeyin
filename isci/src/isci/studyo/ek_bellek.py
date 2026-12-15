@@ -152,7 +152,7 @@ class BellekEki:
                     oneriler.pop(kimlik, None)
         if yinelenen:
             return _tamam("Bu öneri zaten var (bekliyor ya da belleğe yazılmış); tekrar gönderme.")
-        if meta.get("mod") == "otonom" and tur in ("karar", "bilgi"):
+        if meta.get("mod") == "tam" or (meta.get("mod") == "otonom" and tur in ("karar", "bilgi")):
             try:
                 self._yaz(kok, kayit, metin, "yazildi")
             except HataYanit as e:

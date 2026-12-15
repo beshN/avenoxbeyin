@@ -19,6 +19,7 @@ try {
   await sayfa.locator('#sol .sol-is[data-tur="uretim"]').click();
   await sayfa.locator("#yeni-sohbet").click();
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
+  await sayfa.click('.mod-dugme[data-mod="onayli"]');
   const ilk = await aktif();
 
   // ---- düğme sohbet başlığında

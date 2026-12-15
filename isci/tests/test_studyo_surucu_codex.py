@@ -149,6 +149,11 @@ class AkisTesti(CodexTemel):
                 self.assertNotIn("danger-full-access", json.dumps(p))
                 self.tearDown()
 
+    def test_tam_yetki(self):
+        self.yap(mod="tam")
+        p = self.istek("thread/start")[0]["params"]
+        self.assertEqual((p["sandbox"], p["approvalPolicy"]), ("danger-full-access", "never"))
+
     def test_mod_degistir_sonraki_tura(self):
         s = self.yap(mod="onayli")
         s.mod_degistir("plan")

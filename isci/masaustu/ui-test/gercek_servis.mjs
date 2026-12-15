@@ -118,6 +118,8 @@ try {
   await sayfa.waitForSelector(".sohbet-ust", { timeout: 5000 });
   await sayfa.click("#yeni-sohbet");
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 10000 });
+  await sayfa.click('.mod-dugme[data-mod="onayli"]');
+  await sayfa.waitForTimeout(300);
   const oturum = await sayfa.locator(".sohbet").getAttribute("data-oturum");
   kontrol("oturum.ac gerçek oturum kimliği döndürdü", !!oturum, String(oturum));
   const secenekler = await sayfa.locator(".model-secici option").allTextContents();

@@ -1,7 +1,7 @@
 """Kota dolunca / hata olunca yedek model önerisi ve kullanıcı onaylı geçiş (Faz 2, Görev 7).
 
 Akış: ana oturumda `tur_bitti(durum="hata")` gelince bir `yedek_oneri` olayı yazılır (yedek model + adaylar +
-son kullanıcı isteği). Model kendiliğinden DEĞİŞMEZ (Otonom dahil). Kullanıcı `yedek.karar` ile cevap verir:
+son kullanıcı isteği). Model kendiliğinden DEĞİŞMEZ (Otonom dahil); yalnız "tam" modda yedek önerisi kendiliğinden kabul edilir. Kullanıcı `yedek.karar` ile cevap verir:
 `kabul` / `baska` modeli değiştirir (Faz 1 özet aktarımıyla) ve son isteği tam bir kez yeniden gönderir,
 `bekle` yalnız kartı kapatır. Öneri durumu günlüktedir (yeniden başlatmaya dayanıklı); eşzamanlı çift tıklama
 bir kilit ve "işleniyor" kümesiyle tek geçişe indirilir.
@@ -136,6 +136,7 @@ def _oneri_uret(ctx, oturum: str, olay: dict) -> None:
     ev = olaylar.yedek_oneri("y-" + _kimlik(), model, hata_turu, adaylar[0] if adaylar else None, adaylar,
                              sifirlanma=sifirlanma, son_istek=_son_istek(yonetici, oturum))
     yonetici.olay_ekle(oturum, ev)
+    return ev
 
 
 def _kimlik() -> str:
@@ -164,7 +165,10 @@ def kaydet(ctx) -> None:
 
         def calis() -> None:
             try:
-                _oneri_uret(ctx, oturum, olay)
+                ev = _oneri_uret(ctx, oturum, olay)
+                # Tam yetki: kullanıcıya sormadan yedek modele geç ve son isteği orada sürdür
+                if ev and ev.get("yedek") and yonetici.meta(oturum).get("mod") == "tam":
+                    karar({"oturum": oturum, "oneri": ev["kimlik"], "karar": "kabul"})
             except HataYanit:
                 pass  # oturum kapandı / silindi
             except Exception as e:

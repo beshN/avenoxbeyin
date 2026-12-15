@@ -6,7 +6,7 @@ import { simge } from "./simgeler.js";
 import { kartKaydet, girisKancasiKaydet } from "./kayit.js";
 import { modelMetni, aracSatiri, onayKarti } from "./kartlar.js";
 
-const MOD_AD = { plan: "Plan", onayli: "Onaylı", otonom: "Otonom" };
+const MOD_AD = { plan: "Plan", onayli: "Onaylı", otonom: "Otonom", tam: "Tam yetki" };
 const DURUM = {
   calisiyor: ["Çalışıyor", "uyari"], onay: ["Onay bekliyor", "uyari"], tamam: ["Bitti", "iyi"],
   alindi: ["Ana akışa alındı", "iyi"], reddedildi: ["Reddedildi", "cerceve"], durduruldu: ["Durduruldu", "cerceve"],

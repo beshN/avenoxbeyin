@@ -118,6 +118,11 @@ class ClaudeTest(unittest.TestCase):
         self.assertEqual([o["hata_turu"] for o in t.olaylar], ["kota", "giris", "diger"])
         self.assertTrue(all(o["durum"] == "hata" for o in t.olaylar))
 
+    def test_argv_tam_yetki(self):
+        a = ClaudeSurucu(cwd=".", mod="tam", onsoz="", olay=lambda o: None)._argv_olustur()
+        self.assertEqual(a[a.index("--permission-mode") + 1], "bypassPermissions")
+        self.assertIn("--allow-dangerously-skip-permissions", a)
+
     def test_argv_modlar(self):
         for mod, m in (("plan", "plan"), ("onayli", "manual"), ("otonom", "acceptEdits")):
             s = ClaudeSurucu(cwd=".", mod=mod, onsoz="", olay=lambda o: None)

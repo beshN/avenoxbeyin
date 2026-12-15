@@ -10,13 +10,15 @@ from studyo.surec import AltSurec
 from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, mcp_nesne, surec_canli
 
 SURUM = "0.1"
-# mod -> (sandbox, approvalPolicy); danger-full-access hiçbir modda yok
+# mod -> (sandbox, approvalPolicy); danger-full-access yalnız "tam" modda (kullanıcı isteği)
 _MOD_ESLEME = {
     "plan": ("read-only", "never"),
     "onayli": ("workspace-write", "untrusted"),
     "otonom": ("workspace-write", "never"),
+    "tam": ("danger-full-access", "never"),
 }
-_SANDBOX_POLITIKASI = {"read-only": {"type": "readOnly"}, "workspace-write": {"type": "workspaceWrite"}}
+_SANDBOX_POLITIKASI = {"read-only": {"type": "readOnly"}, "workspace-write": {"type": "workspaceWrite"},
+                       "danger-full-access": {"type": "dangerFullAccess"}}
 _KARAR = {"izin": "accept", "oturum_boyu": "acceptForSession", "red": "decline"}
 _ONAY_YONTEMLERI = {
     "item/commandExecution/requestApproval": "komut",

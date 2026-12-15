@@ -12,7 +12,7 @@ import { kartOlustur, kartKayitliMi, sohbetUstuOgeleri, girisKancalariniBagla, k
 const modellereGit = () => window.isciGit?.(kayitliEkranlar().some((e) => e.ad === "modeller") ? "modeller" : "ayarlar");
 
 const OTONOM_UYARI = "isci.otonomUyari";
-const MODLAR = [["plan", "Plan"], ["onayli", "Onaylı"], ["otonom", "Otonom"]];
+const MODLAR = [["plan", "Plan"], ["onayli", "Onaylı"], ["otonom", "Otonom"], ["tam", "Tam yetki"]];
 const saklanan = (a) => { try { return localStorage.getItem(a); } catch { return null; } };
 const sakla = (a, d) => { try { localStorage.setItem(a, d); } catch { /* özel kip */ } };
 
@@ -268,7 +268,7 @@ export function sohbetAc(oturum) {
   (async () => {
     try {
       const liste = await istek("oturum.liste", { is: durum.aktifIs }).catch(() => []);
-      meta = liste.find((o) => o.kimlik === oturum) || { kimlik: oturum, model: "claude", mod: "onayli", durum: "bos" };
+      meta = liste.find((o) => o.kimlik === oturum) || { kimlik: oturum, model: "claude", mod: "tam", durum: "bos" };
       const is = aktifIsAl();
       const modeller = [...new Set([...(is?.izinli_modeller || ["claude", "codex", "agy"]), meta.model])];
       bosalt(modelSecici, modeller.map((m) => h("option", { value: m, selected: m === meta.model }, ISCILER[m]?.ad || m)));

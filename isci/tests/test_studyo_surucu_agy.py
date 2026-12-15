@@ -85,7 +85,7 @@ class AgyTest(unittest.TestCase):
         self.assertEqual(self.t.tur("model_oturumu")[0]["kimlik"], "eski-oturum")
 
     def test_mod_set_mode(self):
-        for mod, beklenen in (("plan", "plan"), ("onayli", "default"), ("otonom", "accept-edits")):
+        for mod, beklenen in (("plan", "plan"), ("onayli", "default"), ("otonom", "accept-edits"), ("tam", "auto")):
             with self.subTest(mod=mod):
                 self.kayit.unlink(missing_ok=True)
                 s = self.kur(mod="onayli" if mod != "onayli" else "plan")

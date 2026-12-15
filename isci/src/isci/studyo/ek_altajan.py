@@ -19,7 +19,7 @@ from studyo.protokol import HataYanit
 from studyo.surec import isci_yonet
 from studyo.surucu import MODELLER
 
-MOD_SIRASI = ("plan", "onayli", "otonom")
+MOD_SIRASI = ("plan", "onayli", "otonom", "tam")
 SONUC_SINIRI = 20000
 GOREV_SINIRI = 20000
 GOREV_OZET = 300
@@ -68,7 +68,7 @@ TANIM_BEKLE = {
 }
 
 
-def alt_mod(ana_mod: str, salt_okur: bool = False, istenen: str = "otonom") -> str:
+def alt_mod(ana_mod: str, salt_okur: bool = False, istenen: str = "tam") -> str:
     """Alt oturum modu: min(ana mod, istenen); salt okur ya da bilinmeyen ana mod → en kısıtlısı."""
     if salt_okur:
         istenen = "plan"
@@ -416,7 +416,7 @@ class AltAjan:
                 self._hata(k, f"Değişiklikler hazırlanamadı: {e}")
                 return
         stat = _kisalt(_gizle(stat), 4000) if stat else None
-        otonom = k.mod == "otonom"
+        otonom = k.mod in ("otonom", "tam")
         with self.cv:
             if k.durum != "calisiyor":
                 return

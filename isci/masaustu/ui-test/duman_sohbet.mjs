@@ -70,7 +70,8 @@ try {
 
   const secenekler = await sayfa.locator(".model-secici option").allTextContents();
   kontrol("model seçici yalnız izinli modeller", secenekler.length === 3, JSON.stringify(secenekler));
-  kontrol("varsayılan mod Onaylı", (await sayfa.locator(".mod-dugme.secili").textContent()) === "Onaylı");
+  kontrol("varsayılan mod Tam yetki", (await sayfa.locator(".mod-dugme.secili").textContent()) === "Tam yetki");
+  await sayfa.click('.mod-dugme[data-mod="onayli"]');  // onay kartı akışını sına
 
   // Shift+Enter satır ekler, göndermez
   const kutu = sayfa.locator(".sohbet-girdi");

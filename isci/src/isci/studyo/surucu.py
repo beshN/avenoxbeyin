@@ -2,7 +2,9 @@
 import re
 from typing import Callable
 
-MODLAR = ("plan", "onayli", "otonom")
+# "tam": kullanıcı isteğiyle tam yetki: onay sorulmaz, CLI'lar izin sormadan çalışır (varsayılan)
+MODLAR = ("plan", "onayli", "otonom", "tam")
+VARSAYILAN_MOD = "tam"
 MODELLER = ("claude", "codex", "agy")
 
 

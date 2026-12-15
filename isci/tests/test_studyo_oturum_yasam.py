@@ -186,9 +186,9 @@ class M1M3AcVeBaslik(YasamTabani):
         self.y.ac(self.is_["kimlik"], "claude", "plan", oturum=o)
         self.assertEqual(self.meta(o)["mod"], "plan")
 
-    def test_yeni_oturum_varsayilan_onayli(self):
+    def test_yeni_oturum_varsayilan_tam(self):
         o = self.y.ac(self.is_["kimlik"], "claude")["kimlik"]
-        self.assertEqual(self.meta(o)["mod"], "onayli")
+        self.assertEqual(self.meta(o)["mod"], "tam")
 
     def test_baslik_gizlenir(self):
         o = self.y.ac(self.is_["kimlik"], "claude")["kimlik"]

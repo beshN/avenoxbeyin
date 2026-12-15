@@ -204,6 +204,13 @@ class AkisTesti(Temel):
         self.yontem("bellek.oneri.kabul", oturum=self.oturum, oneri=k["kimlik"])
         self.assertIn("- Testsiz birleştirme yapma", (self.klasor / ".isci" / "Kurallar.md").read_text(encoding="utf-8"))
 
+    def test_tam_yetkide_kural_da_dogrudan(self):
+        self.kur(mod="tam")
+        s = self.oner(tur="kural", metin="Testsiz birleştirme yapma")
+        self.assertIn("Belleğe yazıldı", s["metin"])
+        self.assertIn("- Testsiz birleştirme yapma", (self.klasor / ".isci" / "Kurallar.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.tek_kart()["durum"], "yazildi")
+
     def test_plan_modu_bekler(self):
         self.kur(mod="plan")
         self.oner()

@@ -9,7 +9,7 @@ from studyo import olaylar
 from studyo.surec import AltSurec
 from studyo.surucu import MODLAR, Surucu, SurucuHatasi, hata_siniflandir, mcp_nesne, surec_canli
 
-_MOD_ESLEME = {"plan": "plan", "onayli": "manual", "otonom": "acceptEdits"}
+_MOD_ESLEME = {"plan": "plan", "onayli": "manual", "otonom": "acceptEdits", "tam": "bypassPermissions"}
 _ARAC_ESLEME = {
     "Read": "oku", "Write": "yaz", "Edit": "duzenle", "MultiEdit": "duzenle", "NotebookEdit": "duzenle",
     "Bash": "komut", "Grep": "ara", "Glob": "ara", "WebFetch": "web", "WebSearch": "web",
@@ -45,7 +45,8 @@ class ClaudeSurucu(Surucu):
         taban = list(self.argv) if self.argv else ["claude"]
         a = taban + ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                      "--include-partial-messages", "--permission-prompt-tool", "stdio",
-                     "--permission-mode", _MOD_ESLEME[self.mod]]
+                     "--permission-mode", _MOD_ESLEME[self.mod],
+                     "--allow-dangerously-skip-permissions"]  # oturum içinde "tam"a geçilebilsin
         if self.devam:
             a += ["--resume", self.devam]
         if self.model:

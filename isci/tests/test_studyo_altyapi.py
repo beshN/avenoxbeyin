@@ -220,8 +220,17 @@ class OturumKancaTesti(unittest.TestCase):
         self.assertEqual(self.y.gonder(k, "normal")["durum"], "gonderildi")
         self.assertEqual(s.gonderilen, ["normal"])
 
+    def test_tam_yetki_her_onayi_verir(self):
+        k = self.ac(mod="tam")["kimlik"]
+        s = SahteSurucu.ornekler[-1]
+        self.y.onay_kurali_ekle(lambda oturum, olay: "red")
+        olay_tetikle(self.o, k, olaylar.onay_iste("t1", "komut", "rm -rf build", {"komut": "rm -rf build"}, ["izin", "red"]))
+        olay_tetikle(self.o, k, olaylar.onay_iste("t2", "yaz", "x", {}, ["izin", "red"]))
+        self.assertEqual(s.cevaplar, [("t1", "izin"), ("t2", "izin")])
+        self.assertFalse(self.y._acik[k].bekleyen)
+
     def test_onay_kurali(self):
-        m = self.ac()
+        m = self.ac(mod="onayli")
         k = m["kimlik"]
         s = SahteSurucu.ornekler[-1]
         self.y.onay_kurali_ekle(lambda oturum, olay: "izin" if olay["ad"] == "mcp" else None)

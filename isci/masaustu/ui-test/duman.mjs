@@ -216,6 +216,7 @@ try {
     await g.locator('#sol-sabit .sol-is').click();
     await g.click("#yeni-sohbet");
     await g.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
+    await g.click('.mod-dugme[data-mod="onayli"]');
     await g.fill(".sohbet-girdi", "merhaba.txt dosyasını oluştur");
     await g.press(".sohbet-girdi", "Enter");
     await g.waitForSelector(".ak-onay", { timeout: 6000 });

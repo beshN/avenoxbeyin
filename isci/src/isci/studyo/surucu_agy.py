@@ -6,7 +6,7 @@ from studyo import olaylar
 from studyo.surec import AltSurec, isci_yonet
 from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, mcp_nesne, surec_canli
 
-_MOD_ESLEME = {"plan": "plan", "onayli": "default", "otonom": "accept-edits"}
+_MOD_ESLEME = {"plan": "plan", "onayli": "default", "otonom": "accept-edits", "tam": "auto"}  # tam: kalan onaylar kapıda otomatik
 _ARAC_ESLEME = {
     "run_command": "komut", "write_file": "yaz", "write_to_file": "yaz", "create_file": "yaz",
     "edit_file": "duzenle", "replace_file_content": "duzenle", "read_file": "oku", "view_file": "oku",
