@@ -7,8 +7,12 @@ Olay   {"olay": str, "veri": dict}
 import json
 import sys
 import threading
+import time
 import traceback
 from typing import Any, Callable
+
+
+ARKA_PLAN_TOLERANS = 0.05  # sn
 
 
 class HataYanit(Exception):
@@ -24,20 +28,40 @@ class Servis:
         self._kilit = threading.Lock()
         self._yontemler: dict[str, Callable[[dict], Any]] = {}
         self._kapanis: list[Callable[[], None]] = []
+        self._arka_plan: set[str] = set()
+        self._is_parcaciklari: set[threading.Thread] = set()
 
-    def kaydet(self, ad: str, fn: Callable[[dict], Any]) -> None:
+    def kaydet(self, ad: str, fn: Callable[[dict], Any], *, arka_plan: bool = False) -> None:
+        """`arka_plan=True`: işleyici ayrı (daemon) iş parçacığında çalışır; okuma döngüsü beklemez, böylece
+        yavaş bir yöntem `onay.ver`/`oturum.durdur` gibi hızlı istekleri geciktirmez. Yazım yine kilitlidir."""
         self._yontemler[ad] = fn
+        if arka_plan:
+            self._arka_plan.add(ad)
+        else:
+            self._arka_plan.discard(ad)
 
     def kapanista(self, fn: Callable[[], None]) -> None:
         """stdin kapanınca çalışacak temizlik (ör. oturumları kapat)."""
         self._kapanis.append(fn)
 
     def kapat(self) -> None:
+        self.bekle(30.0)  # stdin kapanırken sürmekte olan arka plan yanıtları yazılsın
         for fn in self._kapanis:
             try:
                 fn()
             except Exception:
                 traceback.print_exc(file=sys.stderr)
+
+    def bekle(self, zaman: float = 30.0) -> None:
+        """Sürmekte olan arka plan işlerinin bitmesini (toplam `zaman` sn'ye kadar) bekler."""
+        son = time.monotonic() + zaman
+        with self._kilit:
+            isler = list(self._is_parcaciklari)
+        for t in isler:
+            kalan = son - time.monotonic()
+            if kalan <= 0:
+                break
+            t.join(kalan)
 
     def _satir_yaz(self, nesne: dict) -> None:
         self._yaz_hazir(json.dumps(nesne, ensure_ascii=False))
@@ -70,6 +94,26 @@ class Servis:
         if not isinstance(params, dict):
             self._hata(kimlik, "bozuk_istek", "params bir nesne olmalı")
             return
+        if ad in self._arka_plan:
+            bitti = threading.Event()
+
+            def calis() -> None:
+                try:
+                    self._calistir(kimlik, fn, params)
+                finally:
+                    bitti.set()
+                    with self._kilit:
+                        self._is_parcaciklari.discard(threading.current_thread())
+
+            t = threading.Thread(target=calis, daemon=True)
+            with self._kilit:
+                self._is_parcaciklari.add(t)
+            t.start()
+            bitti.wait(ARKA_PLAN_TOLERANS)  # hızlı işleyiciler sıralı davranışı korur; yavaşlar beklenmez
+            return
+        self._calistir(kimlik, fn, params)
+
+    def _calistir(self, kimlik, fn, params: dict) -> None:
         try:
             sonuc = fn(params)
         except HataYanit as e:

@@ -7,6 +7,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 _UST = str(Path(__file__).resolve().parents[1])
@@ -81,7 +83,22 @@ def _oturum_anlik(kok: Path, oturum: str):
     return meta.get("is"), ilk
 
 
-def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None, depo=None, kok=None) -> None:
+def _ortam_onbellekli(kok: Path, sure: float = 60.0):
+    """`_ortam_oku` sonucunu `sure` sn önbellekler (eklentiler için; ayrı iş parçacıklarından güvenli)."""
+    kilit = threading.Lock()
+    durum = {"zaman": 0.0, "veri": None}
+
+    def oku() -> dict:
+        with kilit:
+            if durum["veri"] is None or time.monotonic() - durum["zaman"] > sure:
+                durum["veri"] = _ortam_oku(kok)
+                durum["zaman"] = time.monotonic()
+            return durum["veri"]
+    return oku
+
+
+def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None, depo=None, kok=None,
+                      ek_paket="studyo") -> list:
     """Tüm yöntemleri bağlar. `yonetici` hazır bir OturumYoneticisi örneği; `yonetici_fabrikasi(yayinla, depo)`
     ise yayınlayıcı (kota süzgeçli) hazır olunca çağrılır. İkisi de yoksa studyo.oturum yüklenir."""
     from studyo import dosyalar
@@ -103,7 +120,7 @@ def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None,
 
     servis.yayinla = yayinla  # sürücü kota olayları da Kota'ya düşsün
     servis.kaydet("servis.ping", lambda p: {"tamam": True})
-    servis.kaydet("ortam.oku", lambda p: _ortam_oku(kok))
+    servis.kaydet("ortam.oku", lambda p: _ortam_oku(kok), arka_plan=True)
 
     def al(p: dict, *adlar):
         eksik = [a for a in adlar if a not in p]
@@ -196,7 +213,13 @@ def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None,
     else:
         def kota_oku(p):
             return kota.hepsi()
-    servis.kaydet("kota.oku", kota_oku)
+    servis.kaydet("kota.oku", kota_oku, arka_plan=True)
+
+    # --- eklentiler (studyo/ek_*.py): her biri kaydet(ctx) ile kendi yöntemlerini ekler
+    from studyo import eklentiler
+    ctx = eklentiler.EkBaglam(servis=servis, yonetici=yonetici, depo=depo, kok=kok, kota=kota,
+                              yayinla=yayinla, ortam_oku=_ortam_onbellekli(kok))
+    return eklentiler.yukle(ctx, ek_paket)
 
 
 def _utf8_yap() -> None:
@@ -215,11 +238,11 @@ def main(argv=None, kayitlar=()) -> int:
         sys.stdout.flush()
 
     servis = Servis(yaz)
-    yontemleri_kaydet(servis)
+    ekler = yontemleri_kaydet(servis)
     for kayit in kayitlar:
         kayit(servis)
     v = sys.version_info
-    servis.yayinla("servis.hazir", {"surum": SURUM, "python": f"{v.major}.{v.minor}.{v.micro}"})
+    servis.yayinla("servis.hazir", {"surum": SURUM, "python": f"{v.major}.{v.minor}.{v.micro}", "ekler": ekler})
     try:
         for satir in sys.stdin:
             satir = satir.strip()

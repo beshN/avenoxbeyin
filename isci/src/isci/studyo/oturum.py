@@ -3,6 +3,7 @@
 Kayıt: <KOK>/studyo/oturumlar/<oturum>/{meta.json, olaylar.jsonl}
 """
 import json
+import sys
 import threading
 import time
 import uuid
@@ -60,6 +61,8 @@ class _Oturum:
         self.boyu_izinli: set = set()
         self.hata_goruldu = False
         self.model = None
+        self.cwd = None
+        self.ek_onsoz = ""
 
 
 class OturumYoneticisi:
@@ -73,6 +76,11 @@ class OturumYoneticisi:
         self._kilit = threading.RLock()
         self._acik: dict = {}
         self._son_kota: dict = {}     # model -> son `kota` olayı (canlı sorgu / sürücü bildirimi)
+        self._dinleyiciler: list = []   # fn(oturum, olay): sürücü olayları işlendikten sonra
+        self._onisleyiciler: list = []  # fn(oturum, metin) -> dict | None: gonder ön süzgeci
+        self._onay_kurallari: list = []  # fn(oturum, olay) -> "izin" | "red" | None
+        self._mcp_araclar: dict = {}    # ad -> (fn, tanim)
+        self.mcp_saglayici = None       # fn(oturum, model, ust) -> {"ad","command","args","env"} | None
         self._yarida_isaretle()
 
     # -- depolama -----------------------------------------------------------
@@ -131,12 +139,22 @@ class OturumYoneticisi:
 
     def _surucu_baslat(self, o: _Oturum, model: str, mod: str, devam, ek_onsoz="") -> bool:
         onsoz, _ = _baglam().onsoz_kur(o.is_)
-        if ek_onsoz:
-            onsoz = onsoz + "\n" + ek_onsoz
+        for ek in (o.ek_onsoz, ek_onsoz):
+            if ek:
+                onsoz = onsoz + "\n" + ek
         o.hata_goruldu = False
         o.model = model
-        s = self.fabrika(model, cwd=o.is_["klasor"], mod=mod, onsoz=onsoz,
-                         olay=lambda olay, k=o.kimlik: self._olay(k, olay), devam=devam)
+        kw = {}
+        if self.mcp_saglayici is not None:
+            try:
+                ust = self._meta_oku(o.kimlik).get("ust")
+                mcp = self.mcp_saglayici(o.kimlik, model, ust)
+            except Exception:
+                mcp = None
+            if isinstance(mcp, dict):
+                kw["mcp"] = mcp
+        s = self.fabrika(model, cwd=o.cwd or o.is_["klasor"], mod=mod, onsoz=onsoz,
+                         olay=lambda olay, k=o.kimlik: self._olay(k, olay), devam=devam, **kw)
         try:
             s.baslat()
         except SurucuHatasi as e:
@@ -152,7 +170,9 @@ class OturumYoneticisi:
         return True
 
     # -- genel yöntemler ----------------------------------------------------
-    def ac(self, is_: str, model: str, mod: str = "onayli", oturum: str | None = None) -> dict:
+    def ac(self, is_: str, model: str, mod: str = "onayli", oturum: str | None = None, *,
+           ust: str | None = None, cwd: str | None = None, ek_onsoz: str = "", baslik: str | None = None,
+           ek_meta: dict | None = None) -> dict:
         if model not in MODELLER:
             raise HataYanit("gecersiz_model", f"Geçersiz model: {model}")
         if mod not in MODLAR:
@@ -166,15 +186,27 @@ class OturumYoneticisi:
                     return meta
                 devam = meta.get("model_oturumu") if meta.get("model") == model else None
                 meta.update(model=model, mod=mod)
+                if ek_meta:
+                    meta.update(ek_meta)
                 if meta.get("durum") == "yarida":
                     meta["durum"] = "bos"
             else:
                 meta = {"kimlik": "o-" + uuid.uuid4().hex[:10], "is": is_, "model": model, "mod": mod,
                         "baslik": "", "olusturma": _simdi(), "model_oturumu": None, "durum": "bos",
                         "anlikler": []}
+                if ust:
+                    meta["ust"] = ust
+                if cwd:
+                    meta["cwd"] = str(cwd)
+                if baslik:
+                    meta["baslik"] = baslik
+                if ek_meta:
+                    meta.update(ek_meta)
                 devam = None
             self._meta_yaz(meta)
             o = _Oturum(meta["kimlik"], is_kaydi)
+            o.cwd = cwd or meta.get("cwd")
+            o.ek_onsoz = ek_onsoz or ""
             self._acik[o.kimlik] = o
         if not self._surucu_baslat(o, model, mod, devam):
             with self._kilit:
@@ -185,6 +217,14 @@ class OturumYoneticisi:
     def gonder(self, oturum: str, metin: str) -> dict:
         o = self._al(oturum)
         self._kaydet(oturum, {"tur": "kullanici", "metin": metin})
+        for fn in list(self._onisleyiciler):
+            try:
+                sonuc = fn(oturum, metin)
+            except Exception as e:
+                print(f"[oturum] gonder_onisle hatası: {type(e).__name__}", file=sys.stderr)
+                continue
+            if isinstance(sonuc, dict):
+                return sonuc
         with self._kilit:
             meta = self._meta_oku(oturum)
             if not meta.get("baslik"):
@@ -199,7 +239,7 @@ class OturumYoneticisi:
     def _tur_baslat(self, o: _Oturum, metin: str) -> None:
         with self._kilit:
             meta = self._meta_oku(o.kimlik)
-            if o.is_.get("tur") == "kod":
+            if o.is_.get("tur") == "kod" and not meta.get("ust"):
                 try:
                     meta.setdefault("anlikler", []).append(
                         {"zaman": _simdi(), "anlik": anlik_mod.al(o.is_["klasor"])})
@@ -223,7 +263,7 @@ class OturumYoneticisi:
         o.surucu.mod_degistir(mod)
         self._meta_guncelle(oturum, mod=mod)
 
-    def model(self, oturum: str, model: str) -> None:
+    def model(self, oturum: str, model: str, neden: str = "kullanici") -> None:
         if model not in MODELLER:
             raise HataYanit("gecersiz_model", f"Geçersiz model: {model}")
         o = self._al(oturum)
@@ -245,8 +285,10 @@ class OturumYoneticisi:
         with self._kilit:
             o.kuyruk.clear()
             o.bekleyen.clear()
+            onceki = meta["model"]
             meta.update(model=model, model_oturumu=None, durum="bos")
             self._meta_yaz(meta)
+        self._kaydet(oturum, olaylar.model_gecisi(onceki, model, neden))
         if not self._surucu_baslat(o, model, meta["mod"], None, ozet):
             with self._kilit:
                 self._acik.pop(oturum, None)
@@ -286,11 +328,35 @@ class OturumYoneticisi:
                     m = json.loads((d / "meta.json").read_text(encoding="utf-8", errors="replace"))
                 except (OSError, ValueError):
                     continue
-                if m.get("is") == is_:
+                if m.get("is") == is_ and not m.get("ust"):
                     sonuc.append(m)
         return sorted(sonuc, key=lambda m: m.get("olusturma", 0), reverse=True)
 
+    def alt_oturumlar(self, ust: str) -> list:
+        sonuc = []
+        if self.dizin.is_dir():
+            for d in self.dizin.iterdir():
+                try:
+                    m = json.loads((d / "meta.json").read_text(encoding="utf-8", errors="replace"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(m, dict) and m.get("ust") == ust:
+                    sonuc.append(m)
+        return sorted(sonuc, key=lambda m: m.get("olusturma", 0))
+
+    def meta(self, oturum: str) -> dict:
+        return self._meta_oku(oturum)
+
+    def meta_guncelle(self, oturum: str, **alanlar) -> dict:
+        return self._meta_guncelle(oturum, **alanlar)
+
     def kapat(self, oturum: str) -> None:
+        try:
+            cocuklar = [m["kimlik"] for m in self.alt_oturumlar(oturum)]
+        except Exception:
+            cocuklar = []
+        for c in cocuklar:
+            self.kapat(c)
         with self._kilit:
             o = self._acik.pop(oturum, None)
         if o is not None and o.surucu is not None:
@@ -376,14 +442,19 @@ class OturumYoneticisi:
             return
         if tur == "onay_iste":
             self._onay_kapisi(o, olay)
-            return
-        self._kaydet(oturum, olay)
-        if tur == "kota":
-            self._kota_kaydet(olay)
-        elif tur == "model_oturumu":
-            self._meta_guncelle(oturum, model_oturumu=olay["kimlik"])
-        elif tur == "tur_bitti":
-            self._tur_bitti(o, olay)
+        else:
+            self._kaydet(oturum, olay)
+            if tur == "kota":
+                self._kota_kaydet(olay)
+            elif tur == "model_oturumu":
+                self._meta_guncelle(oturum, model_oturumu=olay["kimlik"])
+            elif tur == "tur_bitti":
+                self._tur_bitti(o, olay)
+        for fn in list(self._dinleyiciler):
+            try:
+                fn(oturum, olay)
+            except Exception as e:
+                print(f"[oturum] olay dinleyici hatası: {type(e).__name__}", file=sys.stderr)
 
     def _tur_bitti(self, o: _Oturum, olay: dict) -> None:
         with self._kilit:
@@ -403,6 +474,18 @@ class OturumYoneticisi:
         karar = None
         if mod == "plan" and ad in YAZMA_ARACLARI:
             karar = "red"
+        else:
+            for kural in list(self._onay_kurallari):
+                try:
+                    r = kural(o.kimlik, olay)
+                except Exception as e:
+                    print(f"[oturum] onay kuralı hatası: {type(e).__name__}", file=sys.stderr)
+                    continue
+                if r in ("izin", "red"):
+                    karar = r
+                    break
+        if karar is not None:
+            pass
         elif (ad, ozet) in o.boyu_izinli:
             karar = "izin"
         elif mod == "otonom" and ad == "komut":
@@ -420,6 +503,94 @@ class OturumYoneticisi:
         with self._kilit:
             o.bekleyen[olay["kimlik"]] = (ad, ozet)
         self._kaydet(o.kimlik, olay)
+
+    # -- eklenti kancaları ----------------------------------------------------
+    def olay_ekle(self, oturum: str, olay: dict, *, kaydet: bool = True, yayinla: bool = True) -> None:
+        """Eklentilerin ürettiği olay. `kaydet=False` günlüğe yazılmaz, yalnız yayınlanır. Dinleyicilere gitmez."""
+        olaylar.dogrula(olay)
+        if kaydet:
+            self._meta_oku(oturum)
+            self._kaydet(oturum, olay, yayinla=yayinla)
+        elif yayinla:
+            self.yayinla("oturum.olay", {"oturum": oturum, "olay": olay})
+
+    def olay_dinle(self, fn) -> None:
+        self._dinleyiciler.append(fn)
+
+    def gonder_onisle(self, fn) -> None:
+        self._onisleyiciler.append(fn)
+
+    def onay_kurali_ekle(self, fn) -> None:
+        self._onay_kurallari.append(fn)
+
+    # -- MCP araçları ---------------------------------------------------------
+    def mcp_arac_kaydet(self, ad: str, fn, tanim: dict) -> None:
+        if ad in self._mcp_araclar:
+            raise ValueError(f"MCP aracı zaten kayıtlı: {ad}")
+        self._mcp_araclar[ad] = (fn, dict(tanim))
+
+    def mcp_araclari(self) -> list:
+        return [{"name": ad, "description": t.get("description", ""),
+                 "inputSchema": t.get("inputSchema") or {"type": "object", "properties": {}}}
+                for ad, (_, t) in self._mcp_araclar.items()]
+
+    def mcp_cagri(self, oturum: str, ad: str, arg: dict) -> dict:
+        kayit = self._mcp_araclar.get(ad)
+        if kayit is None:
+            raise HataYanit("arac_yok", f"Bilinmeyen araç: {ad}")
+        try:
+            return kayit[0](oturum, arg or {})
+        except HataYanit:
+            raise
+        except Exception as e:
+            raise HataYanit("arac_hatasi", isci_yonet().gizle(f"{type(e).__name__}: {e}")) from None
+
+    # -- geçici tek turluk model çağrısı ---------------------------------------
+    def gecici_tur(self, is_: dict, model: str, metin: str, *, mod: str = "plan", zaman: float = 120.0) -> str:
+        """Günlüğe yazmayan, tek turluk geçici sürücü oturumu; kipli yanıt metinlerini birleştirip döner."""
+        if model not in MODELLER:
+            raise HataYanit("gecersiz_model", f"Geçersiz model: {model}")
+        parcalar: list = []
+        bitti = threading.Event()
+        durum: dict = {}
+        s_ref: list = []
+
+        def olay(o: dict) -> None:
+            tur = o.get("tur")
+            if tur == "metin" and o.get("asama") == "yanit":
+                parcalar.append(o.get("metin", ""))
+            elif tur == "hata":
+                durum["hata"] = o.get("mesaj")
+            elif tur == "onay_iste" and s_ref:
+                try:
+                    s_ref[0].onay_cevapla(o["kimlik"], "red")
+                except Exception:
+                    pass
+            elif tur == "tur_bitti":
+                durum["bitti"] = o
+                bitti.set()
+
+        onsoz, _ = _baglam().onsoz_kur(is_)
+        s = self.fabrika(model, cwd=is_["klasor"], mod=mod, onsoz=onsoz, olay=olay, devam=None)
+        s_ref.append(s)
+        try:
+            try:
+                s.baslat()
+                s.gonder(metin)
+            except SurucuHatasi as e:
+                raise HataYanit("model_hatasi", isci_yonet().gizle(e.mesaj)) from None
+            if not bitti.wait(zaman):
+                raise HataYanit("zaman_asimi", f"Model {zaman:g} sn içinde yanıt vermedi")
+            son = durum["bitti"]
+            if son.get("durum") != "tamam":
+                mesaj = son.get("mesaj") or durum.get("hata") or f"tur {son.get('durum')}"
+                raise HataYanit("model_hatasi", isci_yonet().gizle(str(mesaj)))
+            return "\n".join(p for p in parcalar if p)
+        finally:
+            try:
+                s.kapat()
+            except Exception:
+                pass
 
 
 def _baglam():
