@@ -8,7 +8,8 @@ import { oturumAbone, oturumAl, baslikMetni } from "./oturumlar.js";
 import { menuAc } from "./menu.js";
 import { simge } from "./simgeler.js";
 import { kullaniciMesaji, modelMetni, aracSatiri, onayKarti, hataSatiri, siradaRozeti, turAyraci } from "./kartlar.js";
-import { kartOlustur, kartKayitliMi, sohbetUstuOgeleri, girisKancalariniBagla } from "./kayit.js";
+import { kartOlustur, kartKayitliMi, sohbetUstuOgeleri, girisKancalariniBagla, kayitliEkranlar } from "./kayit.js";
+const modellereGit = () => window.isciGit?.(kayitliEkranlar().some((e) => e.ad === "modeller") ? "modeller" : "ayarlar");
 
 const OTONOM_UYARI = "isci.otonomUyari";
 const MODLAR = [["plan", "Plan"], ["onayli", "Onaylı"], ["otonom", "Otonom"]];
@@ -231,12 +232,12 @@ export function sohbetAc(oturum) {
       }
       case "hata":
         akan = null;
-        ekle(hataSatiri(o, { modellereGit: () => window.isciGit?.("ayarlar") }));
+        ekle(hataSatiri(o, { modellereGit }));
         break;
       case "tur_bitti": {
         akan = null;
         kilitleOnaylar();
-        if (o.durum === "hata" && o.mesaj) ekle(hataSatiri({ mesaj: o.mesaj, hata_turu: o.hata_turu }, { modellereGit: () => window.isciGit?.("ayarlar") }));
+        if (o.durum === "hata" && o.mesaj) ekle(hataSatiri({ mesaj: o.mesaj, hata_turu: o.hata_turu }, { modellereGit }));
         const zaman = o.zaman != null ? zamanMs(o.zaman) : Date.now();
         ekle(turAyraci({ durum: o.durum, kullanim: o.kullanim, sureMs: turBasi && zaman ? zaman - turBasi : null }));
         if (canli && siradaSayisi > 0) {

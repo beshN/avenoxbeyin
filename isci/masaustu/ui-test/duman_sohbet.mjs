@@ -167,8 +167,8 @@ try {
   await sayfa.waitForSelector(".ak-hata .hata-git", { timeout: 3000 });
   kontrol("giriş hatasında Modeller ekranına git düğmesi", true);
   await sayfa.click(".ak-hata .hata-git");
-  await sayfa.waitForFunction(() => location.hash === "#ayarlar", null, { timeout: 3000 });
-  kontrol("düğme Modeller/Ayarlar ekranına götürür", true);
+  await sayfa.waitForFunction(() => location.hash === "#modeller", null, { timeout: 3000 });
+  kontrol("düğme Modeller ekranına götürür", true);
   await sayfa.goBack().catch(() => {});
   await sayfa.evaluate(() => window.isciGit("sohbet"));
   await sayfa.waitForSelector(".sohbet-girdi", { timeout: 3000 });

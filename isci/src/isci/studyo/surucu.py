@@ -15,7 +15,7 @@ class SurucuHatasi(Exception):
 
 # Sıra önemli: ilk eşleşen kazanır.
 _HATA_KALIPLARI = (
-    (re.compile(r"rate.?limit|usage limit|quota|429", re.I), "kota"),
+    (re.compile(r"rate.?limit|usage limit|limit reached|quota|429", re.I), "kota"),
     (re.compile(r"login|auth|401|403|not logged", re.I), "giris"),
     (re.compile(r"ENOTFOUND|ECONN|network|timed out", re.I), "ag"),
 )

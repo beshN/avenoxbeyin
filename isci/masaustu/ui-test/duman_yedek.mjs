@@ -90,7 +90,7 @@ try {
     && await k4.locator('button[data-karar="baska"]').count() === 0 && await k4.locator('button[data-karar="modeller"]').count() === 1);
   await k4.locator('button[data-karar="modeller"]').click();
   await sayfa.waitForSelector("#ust-baslik", { timeout: 3000 });
-  kontrol("Modeller ekranına gider (ayarlar)", await sayfa.locator('#sol a[data-ekran="ayarlar"][aria-current="page"]').count() === 1);
+  kontrol("Modeller ekranına gider", await sayfa.locator('#sol a[data-ekran="modeller"][aria-current="page"]').count() === 1);
   await sayfa.locator('#sol .sol-is[data-tur="uretim"]').click();
   await sayfa.waitForSelector(".sohbet-ust", { timeout: 5000 });
 

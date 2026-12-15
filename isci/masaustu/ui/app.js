@@ -26,7 +26,7 @@ const yeniIs = {
   },
 };
 isler.menu = "İşler (arka plan)";
-ayarlar.menu = "Modeller / Ayarlar";
+ayarlar.menu = "Ayarlar";
 // İlk altısı sol menüde sırayla Ctrl/⌘+1..6 kısayoludur; sonrakiler menüde yok, yalnız adresle açılır.
 const EKRANLAR = [sohbet, dosyalar, isler, ajanlar, entegrasyon, ayarlar, yeni, yeniIs];
 let etkin = null;
