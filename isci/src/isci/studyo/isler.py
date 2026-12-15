@@ -220,7 +220,8 @@ def _beyin_kural_yaz(beyin: dict, metin: str) -> str:
         eski = veri.get("content")
         if not isinstance(eski, str):
             raise ValueError("note-read içerik döndürmedi")
-        if eski == metin:
+        eski = eski.replace("\r\n", "\n")  # Windows'ta CRLF; note-edit satır sonundan bağımsız eşleştirir
+        if eski == metin.replace("\r\n", "\n"):
             return kaynak
         istek = {"source": kaynak, "expected_sha256": veri.get("sha256"), "edits": [{"old": eski, "new": metin}]}
     else:

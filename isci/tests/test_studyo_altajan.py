@@ -238,6 +238,35 @@ class SonucTesti(Temel):
         # sürücü sonradan durduruldu turu bildirse de durum değişmez
         self.assertEqual(self.aj._kayit(kimlik).durum, "durduruldu")
 
+    def test_ana_oturum_kapaninca_alt_ajan_durur(self):
+        self.kur()
+        r = self.calistir()
+        kimlik, alt = r["yapi"]["kimlik"], r["yapi"]["oturum"]
+        s = self.alt_surucu(alt)
+        self.y.kapat(self.ana)
+        self.assertTrue(s.kapatildi)
+        self.durum_bekle(kimlik, "durduruldu")
+        k = self.aj._kayit(kimlik)
+        self.assertIn("Ana oturum kapatıldı", k.neden or "")
+        # diskteki kayıt da "çalışıyor" kalmaz (servis yeniden başlasa da)
+        import json
+        d = json.loads((self.aj.dizin / f"{kimlik}.json").read_text(encoding="utf-8"))
+        self.assertEqual(d["durum"], "durduruldu")
+
+    def test_alt_oturum_kapaninca_kayit_durur(self):
+        self.kur()
+        r = self.calistir()
+        kimlik, alt = r["yapi"]["kimlik"], r["yapi"]["oturum"]
+        self.y.kapat(alt)
+        self.durum_bekle(kimlik, "durduruldu")
+        # bitmiş (onay bekleyen) alt ajan ana kapanınca bozulmaz
+        r2 = self.calistir()
+        k2, alt2 = r2["yapi"]["kimlik"], r2["yapi"]["oturum"]
+        self.bitir(alt2)
+        self.durum_bekle(k2, "onay_bekliyor")
+        self.y.kapat(self.ana)
+        self.assertEqual(self.aj._kayit(k2).durum, "onay_bekliyor")
+
     def test_adim_kaydedilmez(self):
         self.kur()
         r = self.calistir()

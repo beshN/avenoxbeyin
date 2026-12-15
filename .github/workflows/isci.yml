@@ -1,6 +1,7 @@
 name: İşçi (CLI testleri ve masaüstü paketleri)
 
-# Testler: her push/PR'da (isci/ değiştiyse) Linux, macOS ve Windows'ta.
+# Testler: her push/PR'da (isci/ değiştiyse) Linux, macOS ve Windows'ta; Linux'ta ayrıca Rust (`cargo test`) ve
+# arayüz duman testleri (Playwright: tüm ui-test/duman*.mjs + gercek_servis.mjs).
 # Masaüstü paketleri: `isci-v*` etiketinde (taslak GitHub sürümü oluşturur) ya da elle (workflow_dispatch);
 # Windows (.msi + .exe), macOS (arm64 ve Intel .dmg), Linux (.deb + .AppImage). İmza anahtarı secret'ları
 # tanımlıysa imzalanır, değilse imzasız paket üretilir (bkz. isci/masaustu/README.md).
@@ -81,6 +82,38 @@ jobs:
       - name: cargo test
         working-directory: isci/masaustu/src-tauri
         run: cargo test
+
+  arayuz:
+    name: arayüz duman testleri (ubuntu, Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      # Node çalıştırıcıda hazır; Playwright yalnız bu iş için (package.json'a eklenmez).
+      - name: Playwright (chromium) ve ffmpeg
+        working-directory: isci/masaustu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Duman testleri (mock servis) ve gerçek servis testi
+        working-directory: isci/masaustu
+        shell: bash
+        run: |
+          git config --global user.email ci@ornek.invalid
+          git config --global user.name ci
+          for f in ui-test/duman*.mjs ui-test/gercek_servis.mjs; do
+            echo "::group::$f"
+            node "$f" || { echo "::error::$f başarısız"; exit 1; }
+            echo "::endgroup::"
+          done
 
   masaustu:
     name: masaüstü (${{ matrix.ad }})

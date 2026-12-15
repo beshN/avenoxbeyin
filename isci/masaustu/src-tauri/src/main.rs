@@ -357,20 +357,70 @@ async fn cli_kur() -> Result<CliKurulum, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// İşletim sisteminin "varsayılan uygulamayla aç" aracı. Klasör verilirse dosya yöneticisi, dosya verilirse
+/// o türün varsayılan uygulaması (oynatıcı, görüntüleyici) açılır. Kabuk yok: yol tek bir argv öğesidir.
+fn varsayilan_acici() -> &'static str {
+    if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    }
+}
+
 #[tauri::command]
 fn klasor_ac(yol: String) -> Result<(), String> {
     let p = PathBuf::from(&yol);
     if !p.exists() {
         return Err(format!("yok: {yol}"));
     }
-    let program = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    yeni_komut(Path::new(program)).arg(&p).spawn().map(|_| ()).map_err(|e| e.to_string())
+    yeni_komut(Path::new(varsayilan_acici())).arg(&p).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// `dosya_ac` yalnız var olan, mutlak yollu bir dosyayı kabul eder (klasör ya da göreli yol değil):
+/// göreli yol ya da `-` ile başlayan bir argüman açıcıya seçenek gibi gidemez.
+fn dosya_ac_dogrula(yol: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(yol);
+    if !p.is_absolute() {
+        return Err(format!("mutlak yol değil: {yol}"));
+    }
+    if !p.is_file() {
+        return Err(format!("dosya yok: {yol}"));
+    }
+    Ok(p)
+}
+
+/// Dosyayı varsayılan uygulamasıyla açar ("Sistem oynatıcısında aç"); klasörünü göstermez.
+#[tauri::command]
+fn dosya_ac(yol: String) -> Result<(), String> {
+    let p = dosya_ac_dogrula(&yol)?;
+    yeni_komut(Path::new(varsayilan_acici())).arg(&p).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod dosya_ac_testleri {
+    use super::*;
+
+    #[test]
+    fn yalniz_mutlak_var_olan_dosya() {
+        let d = std::env::temp_dir().join(format!("isci-dosya-ac-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("video kayıt.mp4");
+        std::fs::write(&f, b"x").unwrap();
+        assert_eq!(dosya_ac_dogrula(f.to_str().unwrap()).unwrap(), f);
+        assert!(dosya_ac_dogrula(d.to_str().unwrap()).is_err(), "klasör reddedilir");
+        assert!(dosya_ac_dogrula(d.join("yok.mp4").to_str().unwrap()).is_err());
+        assert!(dosya_ac_dogrula("video.mp4").is_err(), "göreli yol reddedilir");
+        assert!(dosya_ac_dogrula("--help").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn acici_kabuk_degil() {
+        let a = varsayilan_acici();
+        assert!(["explorer", "open", "xdg-open"].contains(&a));
+    }
 }
 
 fn main() {
@@ -395,7 +445,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![ortam, isci, cli_kur, klasor_ac, servis::servis_gonder, terminal::terminalde_ac])
+        .invoke_handler(tauri::generate_handler![ortam, isci, cli_kur, klasor_ac, dosya_ac, servis::servis_gonder, terminal::terminalde_ac])
         .run(tauri::generate_context!())
         .expect("İşçi başlatılamadı");
 }

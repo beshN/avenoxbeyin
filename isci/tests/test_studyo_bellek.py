@@ -26,6 +26,35 @@ girdi = sys.stdin.read() if argv[0] == "note-edit" else ""
 with (kasa / "cagrilar.jsonl").open("a", encoding="utf-8") as f:
     f.write(json.dumps({"args": argv, "girdi": girdi}) + "\n")
 sha = lambda b: hashlib.sha256(b).hexdigest()
+
+def _cok_eslesme(t, old, crlf):
+    # Gerçek Beyin (_anchor_matches): CRLF notta eski metnin satır sonu CRLF ya da LF ile eşleşir.
+    import re as _re
+    if old == t:
+        return [(0, len(t))]
+    if not crlf or "\n" not in old:
+        bul, i = [], t.find(old)
+        while i >= 0:
+            bul.append((i, i + len(old)))
+            i = t.find(old, i + 1)
+        return bul
+    desen = r"(?:\r\n|(?<!\r)\n)".join(_re.escape(p) for p in _re.split(r"\r?\n", old))
+    return [(m.start(), m.start() + len(m.group(1))) for m in _re.finditer("(?=(%s))" % desen, t)]
+
+def _duzenle(t, edits):
+    # Gerçek Beyin (_replace_anchor): kısmi düzenlemede yeni metin CRLF notta CRLF olur; tüm not değişirse aynen.
+    crlf = "\r\n" in t
+    for d in edits:
+        m = _cok_eslesme(t, d["old"], crlf)
+        if len(m) != 1:
+            return None
+        b, s = m[0]
+        yeni = d["new"]
+        if crlf and (b, s) != (0, len(t)):
+            yeni = yeni.replace("\r\n", "\n").replace("\n", "\r\n")
+        t = t[:b] + yeni + t[s:]
+    return t
+
 if argv[0] == "note-read":
     yol = kasa / argv[1]
     if yol.is_file():
@@ -44,12 +73,10 @@ elif argv[0] == "note-edit":
         if i.get("expected_sha256") != sha(b):
             print(json.dumps({"error": "NoteConflict", "message": "source changed", "status": "conflict"}))
             sys.exit(2)
-        t = b.decode("utf-8")
-        for d in i["edits"]:
-            if t.count(d["old"]) != 1:
-                print(json.dumps({"error": "ValueError", "message": "old must match once", "status": "error"}))
-                sys.exit(1)
-            t = t.replace(d["old"], d["new"])
+        t = _duzenle(b.decode("utf-8"), i["edits"])
+        if t is None:
+            print(json.dumps({"error": "NoteConflict", "message": "edit anchor not found; must occur exactly once", "status": "conflict"}))
+            sys.exit(2)
     else:
         if i.get("expected_sha256") is not None or "content" not in i:
             print(json.dumps({"error": "ValueError", "message": "new source needs content", "status": "error"}))
@@ -456,6 +483,31 @@ class BeyinTesti(Temel):
         yol.write_text(bellek.madde_ekle(bellek.ISKELET, "karar", "Beyin kararı"), encoding="utf-8")  # sha_sonra ile aynı
         self.assertEqual(self.yontem("bellek.geri_al", **{"is": self.is_kimlik, "gecmis": k["geri_al"]})["durum"], "geri_alindi")
         self.assertEqual(yol.read_text(encoding="utf-8"), bellek.ISKELET)
+
+    def test_beyin_crlf_not(self):
+        # Windows: Beyin notu CRLF yazar/döndürür. İçerik LF görünür, madde eklenir, satır sonu dönüşümü çakışma değildir.
+        self.kur(mod="otonom", beyin=True)
+        yol = self.kasa / "projects" / "Deneme" / "Bellek.md"
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        yol.write_bytes(bellek.ISKELET.replace("\n", "\r\n").encode("utf-8"))
+        self.oner(tur="karar", metin="CRLF kararı")
+        k = self.tek_kart()
+        self.assertIn("- CRLF kararı", yol.read_bytes().decode("utf-8"))
+        oku = self.yontem("bellek.oku", **{"is": self.is_kimlik, "kaynak": "projects/Deneme/Bellek.md"})
+        self.assertNotIn("\r", oku["icerik"])
+        # yalnız satır sonu değişti (git/editör CRLF'ye çevirdi): geri al yine çalışır
+        yol.write_bytes(yol.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        self.assertEqual(self.yontem("bellek.geri_al", **{"is": self.is_kimlik, "gecmis": k["geri_al"]})["durum"], "geri_alindi")
+        self.assertEqual(yol.read_bytes().decode("utf-8").replace("\r\n", "\n"), bellek.ISKELET)
+
+    def test_sha_uyar(self):
+        lf = "# A\n- b\n"
+        import hashlib
+        h = hashlib.sha256(lf.encode()).hexdigest()
+        self.assertTrue(bellek.sha_uyar(lf, h, h))
+        self.assertTrue(bellek.sha_uyar(lf.replace("\n", "\r\n"), "baska", h))
+        self.assertFalse(bellek.sha_uyar("# A\n- c\n", "baska", h))
+        self.assertFalse(bellek.sha_uyar(lf, "baska", None))
 
     def test_beyin_kural_ve_liste_oku_duzenle(self):
         self.kur(beyin=True)

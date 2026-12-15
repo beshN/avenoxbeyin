@@ -42,6 +42,17 @@ def sir_iceriyor(metin) -> bool:
     return _isci_yonet().gizle(metin) != metin or bool(_TR_SIR.search(metin))
 
 
+def sha_uyar(icerik: str, sha, beklenen) -> bool:
+    """Not yazdığımız hâlde mi: ham sha eşit, ya da fark yalnız satır sonu (Windows/git CRLF'ye çevirmiş;
+    LF içeriğin sha'sı beklenenle aynı). Başka her değişiklik çakışmadır."""
+    if sha == beklenen:
+        return True
+    if not isinstance(icerik, str) or not isinstance(beklenen, str):
+        return False
+    lf = icerik.replace("\r\n", "\n").encode("utf-8")
+    return hashlib.sha256(lf).hexdigest() == beklenen
+
+
 def sir_temizle(metin: str) -> str:
     """Günlüğe yazılacak metinden sırları [GIZLENDI] ile değiştirir."""
     if not isinstance(metin, str):
@@ -189,9 +200,9 @@ class BellekDeposu:
         var, icerik, sha = self._okuma(kaynak)
         if not var:
             raise HataYanit("not_yok", f"Not bulunamadı: {kaynak}")
-        if sha != beklenen_sha:
+        if not sha_uyar(icerik, sha, beklenen_sha):
             raise HataYanit("cakisma", "Not değişmiş; geri alınamadı")
-        if icerik == onceki_icerik:
+        if icerik == onceki_icerik.replace("\r\n", "\n"):
             return {"sha256": sha}
         return {"sha256": self._yazma(kaynak, icerik, onceki_icerik, sha)}
 
@@ -200,7 +211,7 @@ class BellekDeposu:
         var, icerik, sha = self._okuma(kaynak)
         if not var:
             raise HataYanit("not_yok", f"Not bulunamadı: {kaynak}")
-        if beklenen_sha is not None and sha != beklenen_sha:
+        if beklenen_sha is not None and not sha_uyar(icerik, sha, beklenen_sha):
             raise HataYanit("cakisma", "Not değişmiş; geri alınamadı")
         try:
             yeni = madde_sil(icerik, madde_metni)
@@ -301,7 +312,9 @@ class BeyinBellek(BellekDeposu):
         icerik = veri.get("content")
         if not isinstance(icerik, str):
             raise HataYanit("beyin_hatasi", "note-read içerik döndürmedi")
-        return True, icerik, veri.get("sha256")
+        # Windows'ta Beyin notu CRLF yazar/döndürür. İçerik LF'ye çevrilir (madde işlemleri, geri al); sha ham
+        # baytındır. note-edit eski metni satır sonundan bağımsız eşleştirir, yeni metni dosyanın satır sonuna çevirir.
+        return True, icerik.replace("\r\n", "\n"), veri.get("sha256")
 
     def _yaz(self, istek: dict) -> str:
         # ASCII kaçışlı (varsayılan): beyin.py stdin'i yerel kodlamayla okuyabilir (Windows cp1252).
@@ -475,7 +488,9 @@ class Gecmis:
         return k
 
     def liste(self, is_kimlik: str, limit: int = 50) -> list:
-        kayitlar = [k for k in self._hepsi(is_kimlik).values() if "tur" in k]
-        kayitlar.sort(key=lambda k: k.get("zaman", 0), reverse=True)
+        # Aynı zaman damgası (Windows saat çözünürlüğü ~15 ms) olsa da yeni kayıt önce: günlük sırası ikinci anahtar.
+        kayitlar = [(k.get("zaman", 0), i, k) for i, k in enumerate(self._hepsi(is_kimlik).values()) if "tur" in k]
+        kayitlar.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        kayitlar = [k for _z, _i, k in kayitlar]
         return [{a: v for a, v in k.items() if a not in ("onceki_icerik", "sha_once", "sha_sonra")}
                 for k in kayitlar[:limit]]

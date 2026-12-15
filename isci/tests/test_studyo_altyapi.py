@@ -188,6 +188,24 @@ class OturumKancaTesti(unittest.TestCase):
         self.assertEqual(SahteSurucu.ornekler[-1].cwd, self.o.is_["klasor"])
         self.assertNotIn("EK-ONSOZ-X", SahteSurucu.ornekler[-1].onsoz)
 
+    def test_ek_onsoz_meta_ile_kalici(self):
+        # Özetle + yeni sohbet önsözü kapatıp yeniden açınca (agy devamı önsözü yeniden ister) kaybolmaz.
+        sir = "sk-ant-" + "a" * 30
+        m = self.y.ac(self.o.is_["kimlik"], "agy", ek_onsoz=f"OZET-ONSOZ-Y {sir}")
+        k = m["kimlik"]
+        meta = self.y.meta(k)
+        self.assertIn("OZET-ONSOZ-Y", meta["ek_onsoz"])
+        self.assertNotIn(sir, (self.o.kok / "studyo" / "oturumlar" / k / "meta.json").read_text(encoding="utf-8"))
+        self.y.kapat(k)
+        self.y.ac(self.o.is_["kimlik"], "agy", oturum=k)
+        self.assertIn("OZET-ONSOZ-Y", SahteSurucu.ornekler[-1].onsoz)
+        # model geçişinde de korunur
+        self.y.model(k, "codex")
+        self.assertIn("OZET-ONSOZ-Y", SahteSurucu.ornekler[-1].onsoz)
+        # ek önsözsüz oturum meta'ya boş alan yazmaz
+        m2 = self.ac()
+        self.assertNotIn("ek_onsoz", self.y.meta(m2["kimlik"]))
+
     def test_olay_dinle_ve_olay_ekle(self):
         m = self.ac()
         k = m["kimlik"]

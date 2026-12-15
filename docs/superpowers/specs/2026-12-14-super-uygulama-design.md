@@ -1,6 +1,6 @@
 # İşçi Stüdyo: tek masaüstü uygulaması (tasarım)
 
-Tarih: 2026-12-14 · Durum: Faz 1 uygulandı · Dal: `isci-yonet` (beshN/avenoxbeyin)
+Tarih: 2026-12-14 · Durum: Faz 1 ve Faz 2 uygulandı · Dal: `isci-yonet` (beshN/avenoxbeyin)
 
 ## 1. Amaç ve neden
 

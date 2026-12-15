@@ -1,4 +1,4 @@
-// Faz 2 Task 11 duman testi: video/ses önizleme oynatıcısı (mock servis; Tauri yok, convertFileSrc ve klasor_ac taklit edilir).
+// Faz 2 Task 11 duman testi: video/ses önizleme oynatıcısı (mock servis; Tauri yok, convertFileSrc ve dosya_ac taklit edilir).
 // Kullanım: node isci/masaustu/ui-test/duman_video.mjs
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -16,7 +16,7 @@ try {
 const t = await baslat();
 const { sayfa, kontrol } = t;
 try {
-  // convertFileSrc taklidi + invoke gözlemi (klasor_ac çağrıları yakalanır). Medya istekleri yerel dosyaya yönlendirilir.
+  // convertFileSrc taklidi + invoke gözlemi (dosya_ac çağrıları yakalanır). Medya istekleri yerel dosyaya yönlendirilir.
   await sayfa.route("**/__medya/**", async (rota) => {
     if (!gercekVideo) { await rota.fulfill({ status: 404, body: "" }); return; }
     const veri = fs.readFileSync(webm);
@@ -50,6 +50,8 @@ try {
     return v.controls && v.preload === "metadata" && v.getAttribute("src").endsWith("#t=0.1") && v.getAttribute("src").includes("/__medya/");
   }));
   await sayfa.waitForSelector('#sag .vb-oge[data-alan="sure"]', { timeout: 5000 });
+  // loadedmetadata (gerçek webm) dosya.bilgi yanıtından önce gelebilir: servis bilgisi gelene dek bekle.
+  await sayfa.waitForFunction(() => /H264/.test(document.querySelector("#sag .video-bilgi")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
   const bilgi = await sayfa.locator("#sag .video-bilgi").textContent();
   kontrol("bilgi çubuğu süre, çözünürlük, boyut ve kodeği gösterir", /1:23/.test(bilgi) && /1920×1080/.test(bilgi) && /8,0 MB/.test(bilgi) && /H264/.test(bilgi), bilgi);
   kontrol("hız seçenekleri 0,5×–2×; varsayılan 1×", await sayfa.evaluate(() => {
@@ -97,9 +99,11 @@ try {
   kontrol("video öğesi kalkar, denetim çubuğu gizlenir", await sayfa.locator("#sag video").count() === 0 && await sayfa.locator("#sag .video-denetim").isHidden());
   await sayfa.screenshot({ path: path.join(cikti, "video-yedek-acik.png") });
   await sayfa.locator("#sag .video-sistem").click();
-  const klasorCagrilari = () => sayfa.evaluate(() => window.__invoke.filter(([k]) => k === "klasor_ac").map(([, v]) => v.yol));
-  kontrol("Sistem oynatıcısında aç klasorAc'ı dosyanın mutlak yoluyla çağırır",
-    (await klasorCagrilari()).at(-1) === "/Users/ornek/Kanal İşleri/ciktilar/tanitim.mp4", JSON.stringify(await klasorCagrilari()));
+  const dosyaCagrilari = () => sayfa.evaluate(() => window.__invoke.filter(([k]) => k === "dosya_ac").map(([, v]) => v.yol));
+  kontrol("Sistem oynatıcısında aç dosyayı varsayılan uygulamayla açar (dosya_ac, mutlak yol)",
+    (await dosyaCagrilari()).at(-1) === "/Users/ornek/Kanal İşleri/ciktilar/tanitim.mp4", JSON.stringify(await dosyaCagrilari()));
+  kontrol("klasör açılmaz (klasor_ac çağrılmaz)",
+    await sayfa.evaluate(() => !window.__invoke.some(([k]) => k === "klasor_ac")));
   await sayfa.locator("#sag .video-yedek .video-kaydet").click();
   await sayfa.waitForSelector(".tost", { timeout: 3000 }).catch(() => {});
   kontrol("geri dönüşteki Çıktılara Kaydet cikti.kaydet yollar", /Çıktılara kaydedildi|Zaten çıktılarda/.test(await sayfa.locator(".tost").first().textContent().catch(() => "")));

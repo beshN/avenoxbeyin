@@ -2,7 +2,7 @@
 // Oynatıcı dosyayı yerel yoldan açar (asset protokolü); içerik servisten geçmez. Oynatılamazsa sistem oynatıcısına yönlendirir.
 import { h, bosalt, ikon, tost, hataTost, tabanAd } from "../temel.js";
 import { istek } from "../servis.js";
-import { klasorAc } from "../api.js";
+import { dosyaAc } from "../api.js";
 import { onizlemeKaydet } from "./kayit.js";
 
 const VIDEO_UZ = /\.(mp4|mov|webm|mkv|avi|m4v)$/i;
@@ -57,7 +57,7 @@ function oynatici(is_, yol, tur, ilk = {}) {
   };
   bilgiCiz();
 
-  const acSistem = () => klasorAc(mutlak || mutlakYol(is_.klasor || "", yol)).catch((e) => hataTost(e, "Sistem oynatıcısı açılamadı"));
+  const acSistem = () => dosyaAc(mutlak || mutlakYol(is_.klasor || "", yol)).catch((e) => hataTost(e, "Sistem oynatıcısı açılamadı"));
   const kaydetDugme = () => {
     if (is_.tur !== "uretim") return null;
     const d = h("button.dugme.kucuk.video-kaydet", { type: "button", on: { click: async () => {

@@ -366,6 +366,33 @@ class KararTesti(YedekTemel):
         self.assertEqual(self.o.yonetici.meta(oturum)["model"], "codex")
         self.assertEqual(SahteSurucu.ornekler[-1].gonderilen, ["Faturayı düzelt"])
 
+    def test_cli_baslamazsa_oneri_ve_kabul_yeni_modelle_acar(self):
+        # Canlı uçtan uca bulgusu: CLI hiç başlamıyor (PATH'te yok / bozuk) -> hata sürücü olayı değil, açılışta
+        # kaydedilir. Dinleyiciler yine görmeli (yedek kartı), kabul eski modeli açmayı denemeden yeni modelle açmalı.
+        from tests.studyo_yardimci import fabrika as asil_fabrika
+
+        def fabrika(model, **kw):
+            if model == "agy":
+                s = asil_fabrika(model, **kw)
+                s.baslat = lambda: (_ for _ in ()).throw(SurucuHatasi("diger", "agy başlatılamadı"))
+                return s
+            return asil_fabrika(model, **kw)
+
+        self.kur(fabrika=fabrika)
+        oturum = self.ac("agy")
+        e = self.oneri_bekle(oturum)
+        self.assertEqual((e["model"], e["yedek"], e["son_istek"]), ("agy", "claude", ""))
+        self.assertEqual(self.karar(oturum, e["kimlik"], "kabul"), {"durum": "tamam"})
+        y = self.o.yonetici
+        self.assertEqual(y.meta(oturum)["model"], "claude")
+        self.assertIn(oturum, y._acik)
+        self.assertEqual(SahteSurucu.ornekler[-1].model_adi, "claude")
+        self.assertTrue([g for g in y.olaylar(oturum) if g.get("tur") == "model_gecisi" and g["yeni"] == "claude"])
+        y.gonder(oturum, "Yalnız OK yaz.")
+        self.assertEqual(SahteSurucu.ornekler[-1].gonderilen, ["Yalnız OK yaz."])
+        time.sleep(0.2)  # kabul sırasındaki eski model açma denemesi ikinci bir öneri kartı üretmez
+        self.assertEqual({g["kimlik"] for g in self.oneriler(oturum)}, {e["kimlik"]})
+
     def test_yeni_model_acilamazsa_istek_gitmez(self):
         oturum, e = self.hazir()
         SahteSurucu.baslat_hatasi = SurucuHatasi("giris", "Giriş yapılmamış")
@@ -374,6 +401,8 @@ class KararTesti(YedekTemel):
         finally:
             SahteSurucu.baslat_hatasi = None
         self.assertEqual(sonuc, {"durum": "tamam", "gonderildi": False})
+        time.sleep(0.2)  # yeni modelin başlatma hatası ikinci bir öneri kartı doğurmaz (yanıt zaten söylüyor)
+        self.assertEqual({g["kimlik"] for g in self.oneriler(oturum)}, {e["kimlik"]})
         self.assertEqual(self.oneriler(oturum)[-1]["durum"], "kabul")
         self.assertEqual(self.karar(oturum, e["kimlik"], "kabul"), {"durum": "zaten_cevaplandi"})
 

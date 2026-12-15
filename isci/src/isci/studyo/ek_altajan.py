@@ -17,7 +17,7 @@ from pathlib import Path
 from studyo import altajan_wt, olaylar
 from studyo import opencode as oc
 from studyo.protokol import HataYanit
-from studyo.surec import isci_yonet
+from studyo.surec import gizle as sir_gizle, isci_yonet
 from studyo.surucu import MODELLER
 
 MOD_SIRASI = ("plan", "onayli", "otonom", "tam")
@@ -95,7 +95,7 @@ def bekle_siniri(en_cok) -> float:
 
 
 def _gizle(m):
-    return isci_yonet().gizle(m) if isinstance(m, str) else m
+    return sir_gizle(m) if isinstance(m, str) else m
 
 
 def _kisalt(m: str, sinir: int) -> str:
@@ -308,6 +308,10 @@ class AltAjan:
                 k.alt = meta["kimlik"]
                 self.alt_kayit[k.alt] = k
                 self._diske_yaz(k)
+                iptal = k.durum != "calisiyor"  # açılırken ana oturum kapatıldı / durduruldu
+            if iptal:
+                self._alt_kapat(k)
+                return
             self._yayin(k, "basladi")  # oturum kimliğiyle (kart bununla alt akışı dinler)
             try:
                 self.y.gonder(k.alt, k.gorev)
@@ -451,6 +455,16 @@ class AltAjan:
             self._uygulanamadi(k, e)
             return
         self._alindi(k)
+
+    def oturum_kapandi(self, oturum: str) -> None:
+        """Ana oturum (ya da alt oturumun kendisi) kapatıldı: çalışan alt ajan kaydı zaman aşımına dek
+        "çalışıyor" kalmasın. Bitmiş/karar bekleyen kayıtlara dokunulmaz."""
+        with self.cv:
+            ilgili = [k for k in self.kayitlar.values()
+                      if k.durum == "calisiyor" and oturum in (k.ana, k.alt)]
+        for k in ilgili:
+            neden = "Ana oturum kapatıldı" if k.ana == oturum else "Alt oturum kapatıldı"
+            self._bitis(k, "durduruldu", neden=neden)
 
     # -- karar -------------------------------------------------------------------
     def _uygula(self, k: Kayit) -> None:
@@ -633,6 +647,7 @@ def kaydet(ctx) -> None:
     aj = AltAjan(ctx)
     ctx.yonetici._altajan = aj  # testler ve diğer ekler için
     ctx.yonetici.olay_dinle(aj.olay)
+    ctx.yonetici.kapat_dinle(aj.oturum_kapandi)
     ctx.yonetici.gonder_onisle(aj.onisle)
     ctx.arac("alt_ajan_calistir", aj.arac_calistir, TANIM_CALISTIR)
     ctx.arac("alt_ajan_bekle", aj.arac_bekle, TANIM_BEKLE)
