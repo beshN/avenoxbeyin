@@ -40,7 +40,9 @@ class Servis:
                 traceback.print_exc(file=sys.stderr)
 
     def _satir_yaz(self, nesne: dict) -> None:
-        satir = json.dumps(nesne, ensure_ascii=False)
+        self._yaz_hazir(json.dumps(nesne, ensure_ascii=False))
+
+    def _yaz_hazir(self, satir: str) -> None:
         with self._kilit:
             self._yaz(satir)
 
@@ -55,7 +57,7 @@ class Servis:
             istek = json.loads(satir)
             if not isinstance(istek, dict):
                 raise ValueError("istek bir nesne olmalı")
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             self._hata(None, "bozuk_istek", f"Geçersiz JSON: {e}")
             return
         kimlik = istek.get("id")
@@ -78,6 +80,8 @@ class Servis:
             self._hata(kimlik, "ic_hata", f"{type(e).__name__}: {e}")
             return
         try:
-            self._satir_yaz({"id": kimlik, "sonuc": sonuc})
-        except (TypeError, ValueError) as e:
+            satir = json.dumps({"id": kimlik, "sonuc": sonuc}, ensure_ascii=False)
+        except (TypeError, ValueError, RecursionError) as e:
             self._hata(kimlik, "ic_hata", f"Yanıt serileştirilemedi: {e}")
+            return
+        self._yaz_hazir(satir)

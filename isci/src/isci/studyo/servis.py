@@ -20,9 +20,9 @@ def yontemleri_kaydet(servis: Servis) -> None:
 
 
 def _utf8_yap() -> None:
-    for akis in (sys.stdin, sys.stdout):
+    for akis, ek in ((sys.stdin, {}), (sys.stdout, {"newline": "\n"})):
         try:
-            akis.reconfigure(encoding="utf-8")
+            akis.reconfigure(encoding="utf-8", errors="replace", **ek)
         except (AttributeError, ValueError):
             pass
 

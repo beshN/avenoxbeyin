@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -76,6 +77,67 @@ class ProtokolTesti(unittest.TestCase):
         servis, yazilan = kur()
         servis.yayinla("deneme", {"a": "İ🎬"})
         self.assertEqual(json.loads(yazilan[0]), {"olay": "deneme", "veri": {"a": "İ🎬"}})
+
+    def test_cok_derin_json(self):
+        servis, yazilan = kur()
+        servis.isle("[" * 200000)
+        self.assertEqual(json.loads(yazilan[0])["hata"]["kod"], "bozuk_istek")
+
+    def test_yazma_hatasi_tekrar_denenmez(self):
+        cagri = []
+
+        def yaz(satir):
+            cagri.append(satir)
+            raise OSError("boru kapandi")
+
+        servis = Servis(yaz)
+        servis.kaydet("a", lambda p: 1)
+        with self.assertRaises(OSError):
+            servis.isle('{"id":1,"yontem":"a","params":{}}')
+        self.assertEqual(len(cagri), 1)
+
+    def test_es_zamanli_yayinla(self):
+        servis, yazilan = kur()
+
+        def is_parcacigi(n):
+            for i in range(50):
+                servis.yayinla("o", {"n": n, "i": i, "m": "İ🎬" * 20})
+
+        ipler = [threading.Thread(target=is_parcacigi, args=(n,)) for n in range(8)]
+        for t in ipler:
+            t.start()
+        for t in ipler:
+            t.join()
+        self.assertEqual(len(yazilan), 400)
+        for satir in yazilan:
+            self.assertEqual(json.loads(satir)["olay"], "o")
+
+    def test_gecersiz_utf8_servisi_oldurmez(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            p = subprocess.Popen(
+                [sys.executable, str(SERVIS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, cwd=tmp,
+            )
+            try:
+                p.stdout.readline()
+                p.stdin.write(b'{"id":1,"yontem":"servis.ping","params":{"x":"\xff"}}\n')
+                p.stdin.write(b'\xff\xfe\n')
+                p.stdin.write(b'{"id":2,"yontem":"servis.ping","params":{}}\n')
+                p.stdin.flush()
+                ilk = json.loads(p.stdout.readline().decode("utf-8"))
+                self.assertEqual(ilk, {"id": 1, "sonuc": {"tamam": True}})
+                self.assertEqual(json.loads(p.stdout.readline().decode("utf-8"))["hata"]["kod"], "bozuk_istek")
+                son = p.stdout.readline()
+                self.assertEqual(json.loads(son.decode("utf-8")), {"id": 2, "sonuc": {"tamam": True}})
+                self.assertNotIn(b"\r", son)
+                p.stdin.close()
+                self.assertEqual(p.wait(timeout=10), 0)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+                p.stdout.close()
+                p.stderr.close()
 
     def test_servis_sureci(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
