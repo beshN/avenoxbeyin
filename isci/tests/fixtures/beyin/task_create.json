@@ -1,0 +1,25 @@
+{
+ "created_at": "2026-12-15",
+ "facts": {},
+ "id": "t-uc",
+ "kind": "task",
+ "owner": "isci-studyo",
+ "project": "Uygulama",
+ "revision": 1,
+ "source": "tasks/ucuncu.md",
+ "source_sha256": "<gizli>",
+ "status": "active",
+ "supersedes": [],
+ "text": "# Üçüncü görev\n\nDetay.\n\n",
+ "updated_at": "2026-12-15",
+ "visibility": "internal",
+ "redacted": 0,
+ "secrets_redacted": 0,
+ "warnings": [],
+ "conflicts": [],
+ "source_sync": {
+  "status": "succeeded",
+  "warnings": [],
+  "conflicts": []
+ }
+}
