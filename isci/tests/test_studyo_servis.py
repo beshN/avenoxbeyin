@@ -103,7 +103,15 @@ class ServisTest(unittest.TestCase):
     def cagir(self, yontem, **params):
         n = len(self.yazilan)
         self.servis.isle(json.dumps({"id": 1, "yontem": yontem, "params": params}, ensure_ascii=False))
-        yanit = next(json.loads(s) for s in self.yazilan[n:] if "id" in json.loads(s))
+        # arka_plan=True yöntemler yanıtı ayrı iş parçacığından yazar: gelene kadar bekle (Windows yavaş).
+        son = time.monotonic() + 30
+        while True:
+            yanit = next((json.loads(s) for s in list(self.yazilan[n:]) if "id" in json.loads(s)), None)
+            if yanit is not None:
+                break
+            if time.monotonic() > son:
+                self.fail(f"{yontem} yanıtı gelmedi")
+            time.sleep(0.02)
         if "hata" in yanit:
             raise HataYanit(yanit["hata"]["kod"], yanit["hata"]["mesaj"])
         return yanit["sonuc"]
