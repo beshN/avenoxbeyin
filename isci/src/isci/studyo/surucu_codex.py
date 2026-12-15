@@ -72,6 +72,8 @@ def _hata_turu(hata: dict | None) -> str:
 
 
 class CodexSurucu(Surucu):
+    YONLENDIRME = "yerel"  # app-server `turn/steer`: çalışan tura girdi ekler, tur kesilmez
+
     def __init__(self, **kw):
         super().__init__(**kw)
         self._surec: AltSurec | None = None
@@ -210,6 +212,18 @@ class CodexSurucu(Surucu):
             self._tur_aktif = False
             raise
         self._tur_id = (sonuc.get("turn") or {}).get("id") or self._tur_id
+
+    def yonlendir(self, metin: str) -> bool:
+        """`turn/steer` {threadId, input, expectedTurnId}: tur hâlâ bu kimlikle sürüyorsa girdi o tura eklenir.
+        Tur bitmişse ya da steer kabul edilmezse (ör. /review, /compact) False: servis geri dönüş yolunu kullanır."""
+        if not self._tur_aktif or not self._tur_id or not self._thread_id:
+            return False
+        try:
+            self._istek("turn/steer", {"threadId": self._thread_id, "input": [{"type": "text", "text": metin}],
+                                       "expectedTurnId": self._tur_id})
+        except SurucuHatasi:
+            return False
+        return True
 
     def onay_cevapla(self, kimlik: str, karar: str) -> None:
         if karar not in _KARAR:

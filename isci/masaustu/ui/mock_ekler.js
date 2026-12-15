@@ -7,3 +7,4 @@ import "./mock_beyin.js";
 import "./mock_skiller.js";
 import "./mock_modeller.js";
 import "./mock_video.js";
+import "./mock_yonlendirme.js";

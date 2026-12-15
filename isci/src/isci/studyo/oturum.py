@@ -146,6 +146,7 @@ class OturumYoneticisi:
         self._son_kota: dict = {}     # model -> son `kota` olayı (canlı sorgu / sürücü bildirimi)
         self._dinleyiciler: list = []   # fn(oturum, olay): sürücü olayları işlendikten sonra
         self._onisleyiciler: list = []  # fn(oturum, metin) -> dict | None: gonder ön süzgeci
+        self._tur_metinleri: list = []  # fn(oturum, metin) -> str | None: tur başlarken modele giden metni değiştirir
         self._onay_kurallari: list = []  # fn(oturum, olay) -> "izin" | "red" | None
         self._kapat_dinleyiciler: list = []  # fn(oturum): oturum kapatıldıktan sonra
         self._mcp_araclar: dict = {}    # ad -> (fn, tanim)
@@ -408,6 +409,14 @@ class OturumYoneticisi:
                         pass
             meta["durum"] = "calisiyor"
             self._meta_yaz(meta)
+        for fn in list(self._tur_metinleri):
+            try:
+                yeni = fn(o.kimlik, metin)
+            except Exception as e:
+                print(f"[oturum] tur_metni_isle hatası: {type(e).__name__}", file=sys.stderr)
+                continue
+            if isinstance(yeni, str) and yeni:
+                metin = yeni
         s = o.surucu
         try:
             if s is None:
@@ -813,6 +822,10 @@ class OturumYoneticisi:
 
     def gonder_onisle(self, fn) -> None:
         self._onisleyiciler.append(fn)
+
+    def tur_metni_isle(self, fn) -> None:
+        """fn(oturum, metin) -> str | None: her tur başında (sıradakiler dahil) modele giden metin; günlük değişmez."""
+        self._tur_metinleri.append(fn)
 
     def onay_kurali_ekle(self, fn) -> None:
         self._onay_kurallari.append(fn)

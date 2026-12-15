@@ -15,6 +15,11 @@ _ARAC_ESLEME = {
     "Bash": "komut", "Grep": "ara", "Glob": "ara", "WebFetch": "web", "WebSearch": "web",
 }
 _INIT_ZAMANI = 10
+# Yönlendirme mesajı CLI'ye ulaştı ama tur, mesaj alınmadan bittiyse CLI onu kendi başına yeni bir turda işler
+# (ikinci bir `result` gelir). Yönlendirmeli turun `result`u bu kadar bekletilir: arada yeni etkinlik gelirse tur
+# sürüyor sayılır, gelmezse bekletilen tur sonu yayımlanır.
+_YONLENDIRME_BEKLEME = 5.0
+_ETKINLIK_TURLERI = ("system", "stream_event", "assistant", "user", "control_request")
 
 
 def arac_adi(ad: str) -> str:
@@ -24,6 +29,10 @@ def arac_adi(ad: str) -> str:
 
 
 class ClaudeSurucu(Surucu):
+    # stream-json girdisi tur sürerken de kullanıcı mesajı kabul eder; `priority: "next"` mesajı çalışan tura katar
+    # (CLI bir sonraki araç sınırında alır), tur kesilmez.
+    YONLENDIRME = "yerel"
+
     def __init__(self, *, izinli_araclar: list | None = None, **kw):
         super().__init__(**kw)
         self.izinli_araclar = list(izinli_araclar or [])
@@ -39,6 +48,10 @@ class ClaudeSurucu(Surucu):
         self._mcp_dosya: str | None = None
         self._onsoz_dosya: str | None = None
         self._tur_aktif = False
+        self._yonlendirme = 0            # bu turda gönderilen yönlendirme sayısı
+        self._bekletilen: dict | None = None   # yönlendirmeli turun bekletilen tur_bitti olayı
+        self._bekleme: threading.Timer | None = None
+        self._bekleme_kilit = threading.Lock()
 
     # -- komut satırı -------------------------------------------------------
     def _argv_olustur(self) -> list:
@@ -116,6 +129,7 @@ class ClaudeSurucu(Surucu):
                 self._init_hata = mesaj
                 self._init_olay.set()
             else:
+                self._bekletileni_birak(yayinla=False)
                 tur = hata_siniflandir(ek)
                 self.olay(olaylar.hata(mesaj, tur))
                 if self._tur_aktif:  # result satırı hiç gelmeyecek: tur hata ile biter
@@ -125,6 +139,8 @@ class ClaudeSurucu(Surucu):
     # -- ayrıştırıcı ------------------------------------------------------------
     def _satir_isle(self, o: dict) -> None:
         tur = o.get("type")
+        if tur in _ETKINLIK_TURLERI and self._bekletilen is not None:
+            self._bekletileni_birak(yayinla=False)  # CLI yönlendirmeyi yeni turda işliyor: tur sürüyor
         if tur == "control_response":
             if o.get("response", {}).get("request_id") == "init-1":
                 self._init_olay.set()
@@ -202,16 +218,36 @@ class ClaudeSurucu(Surucu):
         self.olay(olaylar.kota("claude", bes_saat=pencere(p.get("five_hour")), haftalik=pencere(p.get("seven_day"))))
 
     def _sonuc(self, o: dict) -> None:
-        self._tur_aktif = False
         kullanim = o.get("usage")
         durduruldu, self._durduruldu = self._durduruldu, False
+        yonlendirme, self._yonlendirme = self._yonlendirme, 0
         if durduruldu:
-            self.olay(olaylar.tur_bitti("durduruldu", kullanim=kullanim))
+            bitis = olaylar.tur_bitti("durduruldu", kullanim=kullanim)
         elif o.get("is_error") or o.get("error"):
             mesaj = str(o.get("result") or o.get("error") or o.get("subtype") or "hata")
-            self.olay(olaylar.tur_bitti("hata", kullanim=kullanim, hata_turu=hata_siniflandir(mesaj), mesaj=mesaj))
+            bitis = olaylar.tur_bitti("hata", kullanim=kullanim, hata_turu=hata_siniflandir(mesaj), mesaj=mesaj)
         else:
-            self.olay(olaylar.tur_bitti("tamam", kullanim=kullanim))
+            bitis = olaylar.tur_bitti("tamam", kullanim=kullanim)
+        if yonlendirme and bitis["durum"] == "tamam" and not self._kapali:
+            # Yönlendirme tura katılmadan tur bittiyse CLI onu ayrı bir turda işler: tur sonu bekletilir.
+            with self._bekleme_kilit:
+                self._bekletilen = bitis
+                self._bekleme = threading.Timer(_YONLENDIRME_BEKLEME, self._bekletileni_birak)
+                self._bekleme.daemon = True
+                self._bekleme.start()
+            return
+        self._tur_aktif = False
+        self.olay(bitis)
+
+    def _bekletileni_birak(self, yayinla: bool = True) -> None:
+        with self._bekleme_kilit:
+            bitis, self._bekletilen = self._bekletilen, None
+            zamanlayici, self._bekleme = self._bekleme, None
+        if zamanlayici is not None:
+            zamanlayici.cancel()
+        if bitis is not None and yayinla and not self._kapali:
+            self._tur_aktif = False
+            self.olay(bitis)
 
     # -- sürücü arayüzü ---------------------------------------------------------
     def gonder(self, metin: str) -> None:
@@ -222,6 +258,14 @@ class ClaudeSurucu(Surucu):
         except SurucuHatasi:
             self._tur_aktif = False
             raise
+
+    def yonlendir(self, metin: str) -> bool:
+        """Çalışan tura kullanıcı mesajı ekler (`priority: "next"`); tur sürmüyorsa False."""
+        if self._kapali or not self._tur_aktif:
+            return False
+        self._yaz({"type": "user", "message": {"role": "user", "content": metin}, "priority": "next"})
+        self._yonlendirme += 1
+        return True
 
     def canli(self) -> bool:
         return not self._kapali and surec_canli(self._surec)
@@ -239,6 +283,10 @@ class ClaudeSurucu(Surucu):
                    "response": {"subtype": "success", "request_id": kimlik, "response": yanit}})
 
     def durdur(self) -> None:
+        if self._bekletilen is not None:  # yönlendirme sonrası bekleme: tur sona ermiş sayılır
+            self._bekletileni_birak(yayinla=False)
+            self._tur_aktif = False
+            self.olay(olaylar.tur_bitti("durduruldu"))
         self._durduruldu = True
         self._yaz({"type": "control_request", "request_id": f"durdur-{uuid.uuid4().hex[:8]}",
                    "request": {"subtype": "interrupt"}})
@@ -252,6 +300,7 @@ class ClaudeSurucu(Surucu):
 
     def kapat(self) -> None:
         self._kapali = True
+        self._bekletileni_birak(yayinla=False)
         if self._surec is not None:
             self._surec.kapat()
         if self._mcp_dosya:

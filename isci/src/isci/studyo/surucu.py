@@ -67,6 +67,15 @@ class Surucu:
     def gonder(self, metin: str) -> None:
         raise NotImplementedError
 
+    # Tur içi yönlendirme yeteneği: "yerel" = CLI çalışan tura mesaj ekleyebilir (tur kesilmez);
+    # "kes_gonder" = desteklemez, servis turu durdurup yönlendirmeyle hemen yeniden gönderir.
+    YONLENDIRME = "kes_gonder"
+
+    def yonlendir(self, metin: str) -> bool:
+        """Çalışan tura yönlendirme mesajı ekler. True: CLI aldı (tur sürer). False: yerel destek yok ya da
+        şu an çalışan tur yok; çağıran geri dönüş yolunu (durdur + yeniden gönder ya da normal gönder) kullanır."""
+        return False
+
     def onay_cevapla(self, kimlik: str, karar: str) -> None:
         raise NotImplementedError
 
