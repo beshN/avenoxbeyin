@@ -13,7 +13,7 @@ from datetime import datetime
 
 from studyo import olaylar
 from studyo.protokol import HataYanit
-from studyo.surucu import hata_siniflandir
+from studyo.surucu import MODELLER, hata_siniflandir
 
 KARARLAR = ("kabul", "bekle", "baska")
 DOLU_SURE = 3600.0   # kota hatası alındı ama sıfırlanma bilinmiyor: model bu kadar süre dolu sayılır
@@ -81,15 +81,16 @@ def dolu_modeller(ctx) -> dict:
                 sonuc[m] = bitis
             else:
                 del d.dolu[m]
-    for m in ("claude", "codex", "agy"):
+    for m in MODELLER:
         pencereler = _dolu_pencereler(ctx, m, simdi)
         if pencereler:
             sonuc[m] = max(sonuc.get(m, 0.0), max(pencereler))
     return sonuc
 
 
-def _adaylar(ctx, izinli: list, basarisiz: str) -> list:
-    """İzinli model sırasında, başarısız model dışında; kurulu, girişi reddedilmemiş ve kotası dolu olmayanlar."""
+def _adaylar(ctx, izinli: list, basarisiz: str, hata_turu: str | None = None) -> list:
+    """İzinli model sırasında, başarısız model dışında; kurulu, girişi reddedilmemiş ve kotası dolu olmayanlar.
+    Claude/Codex kotası dolunca OpenCode (Kimi K3.1 Pro ile) izinliyse ilk adaydır."""
     try:
         ortam = (ctx.ortam_oku() or {}).get("modeller") or {}
     except Exception:
@@ -103,7 +104,18 @@ def _adaylar(ctx, izinli: list, basarisiz: str) -> list:
         if bilgi.get("kurulu") is not True or bilgi.get("giris") is False or m in dolu:
             continue
         sonuc.append(m)
+    if hata_turu == "kota" and basarisiz in ("claude", "codex") and "opencode" in sonuc:
+        sonuc.remove("opencode")
+        sonuc.insert(0, "opencode")
     return sonuc
+
+
+def yedek_alt_model(onceki: str | None, yeni: str) -> str | None:
+    """Yedek olarak OpenCode'a geçilirken kullanılacak OpenCode modeli (Claude/Codex yerine: Kimi K3.1 Pro)."""
+    if yeni != "opencode" or onceki not in ("claude", "codex"):
+        return None
+    from studyo import opencode as oc
+    return oc.YEDEK_MODEL
 
 
 def _son_istek(yonetici, oturum: str) -> str:
@@ -132,7 +144,7 @@ def _oneri_uret(ctx, oturum: str, olay: dict) -> None:
             d = _durum(ctx)
             with d.kilit:
                 d.dolu[model] = time.time() + DOLU_SURE
-    adaylar = _adaylar(ctx, izinli, model)
+    adaylar = _adaylar(ctx, izinli, model, hata_turu)
     ev = olaylar.yedek_oneri("y-" + _kimlik(), model, hata_turu, adaylar[0] if adaylar else None, adaylar,
                              sifirlanma=sifirlanma, son_istek=_son_istek(yonetici, oturum))
     yonetici.olay_ekle(oturum, ev)
@@ -213,14 +225,15 @@ def kaydet(ctx) -> None:
             if secim == "bekle":
                 yonetici.olay_ekle(oturum, _cevap_olayi(ilk, "bekle", ilk.get("yedek")))
                 return {"durum": "tamam"}
+            alt = {"alt_model": a} if (a := yedek_alt_model(ilk.get("model"), yeni)) else {}
             try:
-                yonetici.model(oturum, yeni, "yedek")
+                yonetici.model(oturum, yeni, "yedek", **alt)
             except HataYanit as e:
                 if e.kod != "oturum_kapali":
                     raise
                 meta = yonetici.meta(oturum)  # servis yeniden başlamış olabilir: eski modelle aç, sonra geç
                 yonetici.ac(meta["is"], meta["model"], oturum=oturum)
-                yonetici.model(oturum, yeni, "yedek")
+                yonetici.model(oturum, yeni, "yedek", **alt)
             yonetici.olay_ekle(oturum, _cevap_olayi(ilk, "kabul", yeni))
             istek = ilk.get("son_istek") or ""
             if istek.strip():

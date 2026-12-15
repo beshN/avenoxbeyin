@@ -98,7 +98,7 @@ try {
   // ---- ilk açılış (hiç iş yok): gerçek ortam.oku sonucu model satırlarında, sonra sihirbaz
   await sayfa.waitForSelector("#ilk-acilis", { timeout: 20000 });
   const modeller = await sayfa.locator(".ilk-model").evaluateAll((l) => l.map((e) => ({ m: e.dataset.model, d: e.dataset.durum })));
-  kontrol("ilk açılış: 3 model satırı (gerçek ortam.oku)", modeller.length === 3, JSON.stringify(modeller));
+  kontrol("ilk açılış: 4 model satırı, OpenCode dahil (gerçek ortam.oku)", modeller.length === 4 && modeller.some((x) => x.m === "opencode"), JSON.stringify(modeller));
   await sayfa.click("#ilk-devam");
   await sayfa.waitForSelector("#is-sihirbaz", { timeout: 10000 });
   await sayfa.fill("#sih-ad", "Gerçek Kod İşi");
@@ -107,6 +107,7 @@ try {
   await sayfa.waitForFunction((k) => document.querySelector("#is-sihirbaz .klasor-secici .yol")?.textContent === k, kod, { timeout: 3000 });
   await sayfa.selectOption("#sih-model", "codex");
   for (const m of ["claude", "agy"]) await sayfa.uncheck(`#is-sihirbaz input[data-model="${m}"]`);
+  await sayfa.uncheck('#is-sihirbaz input[data-model="opencode"]', { timeout: 2000 }).catch(() => {}); // kurulu değilse zaten boş
   await sayfa.uncheck("#sih-beyin").catch(() => {});
   await sayfa.fill("#sih-test", "true");
   await sayfa.click("#sih-olustur");

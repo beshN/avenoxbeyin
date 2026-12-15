@@ -69,9 +69,10 @@ try {
   kontrol("yeni sohbet açılır, giriş etkin", !!oturum);
 
   const secenekler = await sayfa.locator(".model-secici option").allTextContents();
-  kontrol("model seçici yalnız izinli modeller", secenekler.length === 3, JSON.stringify(secenekler));
+  kontrol("model seçici yalnız izinli modeller (OpenCode dahil)", secenekler.length === 4 && secenekler.includes("OpenCode"), JSON.stringify(secenekler));
   kontrol("varsayılan mod Tam yetki", (await sayfa.locator(".mod-dugme.secili").textContent()) === "Tam yetki");
   await sayfa.click('.mod-dugme[data-mod="onayli"]');  // onay kartı akışını sına
+  await sayfa.waitForFunction(() => window.sahteServis.oturumlar.get(document.querySelector(".sohbet").dataset.oturum)?.mod === "onayli", null, { timeout: 3000 });
 
   // Shift+Enter satır ekler, göndermez
   const kutu = sayfa.locator(".sohbet-girdi");

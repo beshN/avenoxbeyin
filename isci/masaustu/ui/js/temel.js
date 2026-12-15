@@ -92,8 +92,11 @@ export const ISCILER = {
   claude: { ad: "Claude Code", firma: "Anthropic", aile: "Opus", komut: "claude" },
   codex: { ad: "Codex", firma: "OpenAI", aile: "Astra", komut: "codex" },
   agy: { ad: "Antigravity", firma: "Google", aile: "Gemini", komut: "agy" },
+  opencode: { ad: "OpenCode", firma: "OpenCode", aile: "Go", komut: "opencode" },
 };
-export const ISCI_ADLARI = Object.keys(ISCILER);
+// Klasik işçi ekranları (isci_yonet) üç CLI'yı tanır; OpenCode yalnız Stüdyo'da (sohbet, alt ajan, yedek) çalışır.
+export const ISCI_ADLARI = ["claude", "codex", "agy"];
+export const STUDYO_MODELLERI = [...ISCI_ADLARI, "opencode"];
 
 export function isciCip(arac, model, ek) {
   if (!arac || !ISCILER[arac]) return h("span.rozet.cerceve", arac || "oto");

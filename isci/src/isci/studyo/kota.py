@@ -4,7 +4,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-MODELLER = ("claude", "codex", "agy")
+MODELLER = ("claude", "codex", "agy", "opencode")
 
 
 class Kota:

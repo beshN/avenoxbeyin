@@ -191,6 +191,12 @@
 .giris-alt { margin-top: 8px; padding: 0 4px; border-radius: 0; background: transparent; box-shadow: none; gap: 8px; }
 .model-secici { height: 28px; min-width: 0; padding: 0 28px 0 8px; font-size: 12.5px; font-weight: 500; border-color: transparent; background-color: transparent; box-shadow: none; color: var(--murekkep-2); }
 .model-secici:hover:not(:disabled) { background-color: var(--hover); border-color: transparent; color: var(--murekkep); }
+.alt-model-secici { height: 28px; min-width: 0; max-width: 170px; padding: 0 28px 0 8px; font-size: 12px; border-color: transparent;
+  background-color: transparent; box-shadow: none; color: var(--opencode); }
+.alt-model-secici:hover:not(:disabled) { background-color: var(--hover); border-color: transparent; }
+.alt-model-secici[hidden] { display: none; }
+.giris-alt .model-secici, .giris-alt .mod-anahtar { flex: none; }
+.giris-alt .mod-dugme { white-space: nowrap; }
 .giris-alt .mod-anahtar { background: color-mix(in srgb, var(--murekkep) 7%, transparent); }
 .giris-alt .mod-dugme { height: 24px; border-radius: 6px; }
 .giris-alt .gonder { height: 28px; padding: 0 16px; border-radius: 14px; }

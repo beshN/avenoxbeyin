@@ -166,7 +166,7 @@ const yeniIs = {
       kaydet.disabled = true;
       try {
         const is = await istek("is.olustur", { ad: ad.value.trim(), tur: tur.value, klasor: klasor.value.trim() || undefined,
-          varsayilan_model: "claude", izinli_modeller: ["claude", "codex", "agy"], beyin: false });
+          varsayilan_model: "claude", izinli_modeller: ["claude", "codex", "agy", "opencode"], beyin: false });
         await islerYenile();
         durumDegistir({ aktifIs: is.kimlik, aktifOturum: null });
         tost("İş oluşturuldu", is.ad);

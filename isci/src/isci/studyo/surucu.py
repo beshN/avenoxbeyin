@@ -1,11 +1,11 @@
-"""Sürücü tabanı: her modelin (Claude, Codex, agy) ortak arayüzü, hata sınıfı ve fabrika."""
+"""Sürücü tabanı: her modelin (Claude, Codex, agy, OpenCode) ortak arayüzü, hata sınıfı ve fabrika."""
 import re
 from typing import Callable
 
 # "tam": kullanıcı isteğiyle tam yetki: onay sorulmaz, CLI'lar izin sormadan çalışır (varsayılan)
 MODLAR = ("plan", "onayli", "otonom", "tam")
 VARSAYILAN_MOD = "tam"
-MODELLER = ("claude", "codex", "agy")
+MODELLER = ("claude", "codex", "agy", "opencode")
 
 
 class SurucuHatasi(Exception):
@@ -47,14 +47,16 @@ def mcp_nesne(mcp: dict | None) -> dict | None:
 class Surucu:
     def __init__(self, *, cwd: str, mod: str, onsoz: str, olay: Callable[[dict], None],
                  model: str | None = None, devam: str | None = None, mcp: dict | None = None,
-                 argv: list | None = None):
+                 argv: list | None = None, alt_model: str | None = None):
+        """`alt_model`: sağlayıcı içindeki model (OpenCode: GLM, Kimi...). `model` ile aynı şeydir; fabrika ilk
+        konumsal argümanı `model` adıyla aldığından oturum yöneticisi bu adla verir."""
         if mod not in MODLAR:
             raise ValueError(f"geçersiz mod: {mod!r} (olabilir: {MODLAR})")
         self.cwd = cwd
         self.mod = mod
         self.onsoz = onsoz
         self.olay = olay
-        self.model = model
+        self.model = model or alt_model
         self.devam = devam
         self.mcp = mcp
         self.argv = argv

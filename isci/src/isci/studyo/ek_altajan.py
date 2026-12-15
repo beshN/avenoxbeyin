@@ -1,4 +1,4 @@
-"""Alt ajan: bir model (Claude, Codex, Gemini/agy) başka bir modele alt ajan olarak iş verir.
+"""Alt ajan: bir model (Claude, Codex, Gemini/agy, OpenCode) başka bir modele alt ajan olarak iş verir.
 
 MCP araçları: `alt_ajan_calistir` (hemen kimlik döner), `alt_ajan_bekle` (en çok 45 sn yoklar; Claude'un MCP araç
 zaman aşımı 60 sn). Servis yöntemleri: altajan.baslat/durdur/karar/liste/ajanlar. Sohbet kutusunda `@model görev`.
@@ -15,6 +15,7 @@ import uuid
 from pathlib import Path
 
 from studyo import altajan_wt, olaylar
+from studyo import opencode as oc
 from studyo.protokol import HataYanit
 from studyo.surec import isci_yonet
 from studyo.surucu import MODELLER
@@ -30,7 +31,9 @@ VARSAYILAN_ZAMAN_ASIMI = 1800
 EZAMANLI_UST = 3
 KIMLIK_DESENI = re.compile(r"^a-[0-9a-f]{10}$")
 AT_DESENI = re.compile(r"^@([a-z0-9][a-z0-9-]*)\s+(.+)$", re.S)
-MODEL_TAKMA = {"gemini": "agy"}
+MODEL_TAKMA = {"gemini": "agy", "hizli": "opencode"}
+# Takma ad -> OpenCode içindeki model: "hızlı" alt ajan DeepSeek V4.1 Flash ile çalışır.
+ALT_MODEL_TAKMA = {"hizli": oc.HIZLI_MODEL}
 KESIN = ("alindi", "reddedildi", "hata", "durduruldu")
 
 YONERGE = (
@@ -44,12 +47,13 @@ YONERGE = (
 
 TANIM_CALISTIR = {
     "description": (
-        "Başka bir modele (claude, codex, gemini) alt ajan olarak iş verir ve HEMEN döner (kimlik verir). Sonucu "
+        "Başka bir modele (claude, codex, gemini, opencode; hızlı/ucuz alt iş için hizli) alt ajan olarak iş verir ve HEMEN döner (kimlik verir). Sonucu "
         "alt_ajan_bekle ile al. Alt ajan senin modunu aşamaz; salt_okur: true ise yalnız okur. Sonuç, "
         "Onaylı/Plan modunda kullanıcı onaylayana kadar sana verilmez. Alt ajan alt ajan açamaz."),
     "inputSchema": {"type": "object", "properties": {
-        "model": {"type": "string", "enum": ["claude", "codex", "gemini", "agy"],
-                  "description": "Görevi yapacak model (gemini = agy). ajan verilirse boş bırakılabilir."},
+        "model": {"type": "string", "enum": ["claude", "codex", "gemini", "agy", "opencode", "hizli"],
+                  "description": "Görevi yapacak model (gemini = agy; hizli = OpenCode DeepSeek V4.1 Flash: test "
+                                 "yazma, dosya tarama, paralel küçük işler). ajan verilirse boş bırakılabilir."},
         "gorev": {"type": "string", "description": "Alt ajanın yapacağı işin tam, kendi içinde anlaşılır tarifi."},
         "ajan": {"type": "string", "description": "İsteğe bağlı hazır ajan profili adı (ör. kod-inceleyici)."},
         "salt_okur": {"type": "boolean", "description": "true: alt ajan dosya değiştiremez (Plan modu)."}},
@@ -120,17 +124,19 @@ class Kayit:
         self.baslangic_olayi = threading.Event()
         self.zamanlayici = None
         self.uygulama = None                # "temiz" | "uc_yollu" | None
+        self.alt_model = None               # OpenCode içindeki model (ör. "hizli" takması) | None
 
     def sozluk(self) -> dict:
         return {a: getattr(self, a) for a in (
             "kimlik", "ana", "model", "gorev", "ajan", "mod", "salt_okur", "is_kimlik", "alt", "durum", "baslangic",
-            "sure", "sonuc", "hata", "neden", "degisiklik", "yama", "wt", "uygulama")}
+            "sure", "sonuc", "hata", "neden", "degisiklik", "yama", "wt", "uygulama", "alt_model")}
 
     @classmethod
     def sozlukten(cls, d: dict) -> "Kayit":
         k = cls(d["kimlik"], d["ana"], d["model"], d.get("gorev", ""), d.get("ajan"), d.get("mod", "plan"),
                 bool(d.get("salt_okur")), d.get("is_kimlik"))
-        for a in ("alt", "durum", "baslangic", "sure", "sonuc", "hata", "neden", "degisiklik", "yama", "wt", "uygulama"):
+        for a in ("alt", "durum", "baslangic", "sure", "sonuc", "hata", "neden", "degisiklik", "yama", "wt", "uygulama",
+                  "alt_model"):
             setattr(k, a, d.get(a))
         if k.durum in ("calisiyor", "karar"):  # servis yeniden başladı: yarım kalan iş sürmüyor
             k.durum = "hata" if k.durum == "calisiyor" else "onay_bekliyor"
@@ -231,14 +237,17 @@ class AltAjan:
                 yakin = sorted(a for a in profiller if isinstance(ajan, str) and (ajan[:4] in a or a[:4] in ajan))
                 raise HataYanit("ajan_yok", f"Bilinmeyen ajan: {ajan}. Kullanılabilir: "
                                 + ", ".join(yakin or sorted(profiller)))
+        alt_model = None
         if isinstance(model, str):
+            alt_model = ALT_MODEL_TAKMA.get(model)
             model = MODEL_TAKMA.get(model, model)
         if not model:
             if profil is None:
-                raise HataYanit("eksik_param", "model gerekli (claude, codex ya da gemini)")
+                raise HataYanit("eksik_param", "model gerekli (claude, codex, gemini, opencode ya da hizli)")
             model = self._ajan_modeli(profil, izinli)
         if model not in MODELLER:
-            raise HataYanit("gecersiz_model", f"Geçersiz model: {model} (olabilir: claude, codex, gemini)")
+            raise HataYanit("gecersiz_model",
+                            f"Geçersiz model: {model} (olabilir: claude, codex, gemini, opencode, hizli)")
         if model not in izinli:
             raise HataYanit("model_izinsiz", f"{model} bu işte izinli değil (izinli: {', '.join(izinli)})")
         salt_okur = bool(salt_okur) or bool(profil and profil.get("kip") == "read-only")
@@ -249,6 +258,7 @@ class AltAjan:
                 raise HataYanit("cok_alt_ajan", f"Aynı anda en çok {EZAMANLI_UST} alt ajan çalışabilir")
             kimlik = "a-" + uuid.uuid4().hex[:10]
             k = Kayit(kimlik, ana, model, gorev, ajan, mod, salt_okur, is_["kimlik"])
+            k.alt_model = alt_model
             self.kayitlar[kimlik] = k
         cwd = None
         if is_.get("tur") == "kod" and mod != "plan":  # yazabilen alt ajan: ayrı worktree
@@ -288,8 +298,9 @@ class AltAjan:
         try:
             try:
                 baslik = "Alt ajan: " + (_gizle(k.gorev).strip().splitlines() or [""])[0][:50]
+                ek = {"alt_model": k.alt_model} if k.alt_model else {}
                 meta = self.y.ac(k.is_kimlik, k.model, k.mod, ust=k.ana, cwd=cwd, ek_onsoz=onsoz, baslik=baslik,
-                                 ek_meta={"altajan": k.kimlik})
+                                 ek_meta={"altajan": k.kimlik, **ek})
             except Exception as e:
                 self._hata(k, f"Alt oturum açılamadı: {getattr(e, 'mesaj', None) or e}")
                 return
@@ -590,6 +601,8 @@ class AltAjan:
                 if ad not in self._profiller(is_):
                     return None
                 model, ajan = None, ad
+            elif ad in ALT_MODEL_TAKMA:
+                model = ad  # baslat takmayı çözer (sağlayıcı + OpenCode modeli)
         except HataYanit:
             return None
         try:

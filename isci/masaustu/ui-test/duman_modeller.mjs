@@ -14,7 +14,7 @@ try {
   await sayfa.locator('#gezinme a[data-ekran="modeller"]').click();
   await sayfa.waitForSelector('.model-kart[data-model="claude"]', { timeout: 5000 });
   kontrol("başlık Modeller", (await sayfa.locator("#ust-baslik").textContent()) === "Modeller");
-  kontrol("üç model kartı", await sayfa.locator(".model-kart").count() === 3);
+  kontrol("dört model kartı (OpenCode dahil)", await sayfa.locator(".model-kart").count() === 4);
 
   const kart = (m) => sayfa.locator(`.model-kart[data-model="${m}"]`);
   // ---- claude: girişli, sürüm uyumlu, iki kota penceresi
@@ -35,6 +35,31 @@ try {
 
   // ---- agy: kota okunamaz
   kontrol("agy: 'kota okunamaz'", /kota okunamaz/i.test(await kart("agy").locator(".model-kota").textContent()));
+
+  // ---- opencode: anahtar alanı (maskeli), model listesi, giriş düğmesi yok
+  kontrol("opencode: 'Anahtar gerekli' rozeti", (await kart("opencode").locator(".model-giris").textContent()).includes("Anahtar gerekli"));
+  kontrol("opencode: Giriş yap düğmesi yok", await kart("opencode").locator(".model-giris-dugme").count() === 0);
+  kontrol("opencode: anahtar alanı maskeli", (await kart("opencode").locator(".model-anahtar-girdi").getAttribute("type")) === "password");
+  kontrol("opencode: 'kayıtlı değil'", (await kart("opencode").locator(".model-anahtar-durum").textContent()).includes("kayıtlı değil"));
+  const altAdlar = await kart("opencode").locator(".model-alt-liste li strong").allTextContents();
+  kontrol("opencode: 6 model, GLM-5.3 ilk (varsayılan)", altAdlar.length === 6 && altAdlar[0] === "GLM-5.3"
+    && /varsayılan/i.test(await kart("opencode").locator(".model-alt-liste li").first().textContent()), altAdlar.join(","));
+  kontrol("opencode: kota okunamaz", /kota okunamaz/i.test(await kart("opencode").locator(".model-kota").textContent()));
+  kontrol("opencode: Sil kilitli (kayıt yok)", await kart("opencode").locator(".model-anahtar-sil").isDisabled());
+  const sahteAnahtar = "oc_sk_" + "duman".repeat(6);
+  await kart("opencode").locator(".model-anahtar-girdi").fill(sahteAnahtar);
+  const onceAnahtar = await sayfa.evaluate(() => window.__MOCK_MODELLER__.durumCagri);
+  await kart("opencode").locator(".model-anahtar-kaydet").click();
+  await bekleDurum(onceAnahtar + 1);
+  await sayfa.waitForFunction(() => /kayıtlı/.test(document.querySelector('.model-kart[data-model="opencode"] .model-anahtar-durum')?.textContent || "")
+    && !/değil/.test(document.querySelector('.model-kart[data-model="opencode"] .model-anahtar-durum')?.textContent || ""), null, { timeout: 5000 });
+  kontrol("opencode: kaydet -> 'kayıtlı' ve 'Anahtar hazır'", (await kart("opencode").locator(".model-giris").textContent()).includes("Anahtar hazır"));
+  kontrol("opencode: anahtar sayfada geri gösterilmez", !(await sayfa.content()).includes(sahteAnahtar)
+    && (await kart("opencode").locator(".model-anahtar-girdi").inputValue()) === "");
+  await kart("opencode").locator(".model-anahtar-sil").click();
+  await sayfa.waitForFunction(() => /kayıtlı değil/.test(document.querySelector('.model-kart[data-model="opencode"] .model-anahtar-durum')?.textContent || ""), null, { timeout: 5000 });
+  kontrol("opencode: Sil -> 'kayıtlı değil'", true);
+  await sayfa.evaluate(() => document.getElementById("tostlar").replaceChildren());
 
   // ---- Giriş yap -> modeller.giris -> terminalde_ac(argv)
   await sayfa.evaluate(() => {
@@ -87,7 +112,7 @@ try {
   await sayfa.evaluate(() => { window.__MOCK_MODELLER__.hata = null; });
   await sayfa.locator(".modeller-hata button").click();
   await sayfa.waitForSelector(".model-kart", { timeout: 5000 });
-  kontrol("yeniden deneyince kartlar döner", await sayfa.locator(".model-kart").count() === 3);
+  kontrol("yeniden deneyince kartlar döner", await sayfa.locator(".model-kart").count() === 4);
 
   // ---- ekran görüntüleri (açık / koyu)
   await sayfa.evaluate(() => {

@@ -79,6 +79,18 @@ def _komut_izinli(komut: str, onekler: list) -> bool:
     return False
 
 
+def _alt_model_dogrula(model: str, alt_model):
+    """Yalnız OpenCode'da anlamlı; geçersiz biçim HataYanit. Diğer sağlayıcılarda yok sayılır."""
+    if alt_model in (None, ""):
+        return None
+    if model != "opencode":
+        return None
+    from studyo import opencode as _oc
+    if not _oc.model_gecerli(alt_model):
+        raise HataYanit("gecersiz_model", f"Geçersiz OpenCode modeli: {alt_model}")
+    return alt_model
+
+
 def _onay_komutu(olay: dict) -> str | None:
     """Onaylanacak tam komut: yalnız yapısal alandan (sürücünün `komut`u ya da girdi sözlüğü). Özete düşülmez."""
     k = olay.get("komut")
@@ -232,6 +244,12 @@ class OturumYoneticisi:
         o.hata_goruldu = False
         o.model = model
         kw = {}
+        try:
+            alt_model = self._meta_oku(o.kimlik).get("alt_model")
+        except HataYanit:
+            alt_model = None
+        if model == "opencode" and isinstance(alt_model, str) and alt_model:
+            kw["alt_model"] = alt_model  # OpenCode üzerinden seçilen model (GLM, Kimi, DeepSeek...)
         if self.mcp_saglayici is not None:
             try:
                 ust = self._meta_oku(o.kimlik).get("ust")
@@ -268,10 +286,14 @@ class OturumYoneticisi:
     # -- genel yöntemler ----------------------------------------------------
     def ac(self, is_: str, model: str, mod: str | None = None, oturum: str | None = None, *,
            ust: str | None = None, cwd: str | None = None, ek_onsoz: str = "", baslik: str | None = None,
-           ek_meta: dict | None = None) -> dict:
-        """`mod` verilmezse: var olan oturumda kayıtlı mod, yeni oturumda VARSAYILAN_MOD ("tam")."""
+           ek_meta: dict | None = None, alt_model: str | None = None) -> dict:
+        """`mod` verilmezse: var olan oturumda kayıtlı mod, yeni oturumda VARSAYILAN_MOD ("tam").
+        `alt_model`: OpenCode içindeki model (verilmezse kayıtlı olan ya da OpenCode varsayılanı)."""
         if model not in MODELLER:
             raise HataYanit("gecersiz_model", f"Geçersiz model: {model}")
+        alt_model = _alt_model_dogrula(model, alt_model)
+        if alt_model:
+            ek_meta = {**(ek_meta or {}), "alt_model": alt_model}
         if mod is not None and mod not in MODLAR:
             raise HataYanit("gecersiz_mod", f"Geçersiz mod: {mod}")
         is_kaydi = self.depo.al(is_)
@@ -308,6 +330,8 @@ class OturumYoneticisi:
                 self._olu_surucuyu_birak(mevcut)
             mod = mod or (meta.get("mod") if meta.get("mod") in MODLAR else VARSAYILAN_MOD)
             devam = meta.get("model_oturumu") if meta.get("model") == model else None
+            if meta.get("model") != model:
+                meta.pop("alt_model", None)  # alt model önceki sağlayıcıya aitti
             meta.update(model=model, mod=mod)
             if ek_meta:
                 meta.update(ek_meta)
@@ -399,11 +423,21 @@ class OturumYoneticisi:
         o.surucu.mod_degistir(mod)
         self._meta_guncelle(oturum, mod=mod)
 
-    def model(self, oturum: str, model: str, neden: str = "kullanici") -> None:
+    def model(self, oturum: str, model: str, neden: str = "kullanici", alt_model: str | None = None) -> None:
+        """Model (sağlayıcı) geçişi. `alt_model`: OpenCode içindeki model; aynı sağlayıcıda yalnız alt model
+        değişiyorsa oturum kapanmaz, sürücü sonraki tur için modeli değiştirir."""
         if model not in MODELLER:
             raise HataYanit("gecersiz_model", f"Geçersiz model: {model}")
+        alt_model = _alt_model_dogrula(model, alt_model)
         o = self._al(oturum)
         meta = self._meta_oku(oturum)
+        if model == meta.get("model") and alt_model and callable(getattr(o.surucu, "alt_model_sec", None)):
+            try:
+                o.surucu.alt_model_sec(alt_model)
+            except SurucuHatasi as e:
+                raise HataYanit("gecersiz_model", e.mesaj) from None
+            self._meta_guncelle(oturum, alt_model=alt_model)
+            return
         mesajlar = []
         for e in self.olaylar(oturum):
             if e.get("tur") == "kullanici":
@@ -419,11 +453,12 @@ class OturumYoneticisi:
             o.hazir.clear()
             eski, o.surucu = o.surucu, None
         try:
-            self._model_gec(o, oturum, model, meta, ozet, eski, neden)
+            self._model_gec(o, oturum, model, meta, ozet, eski, neden, alt_model)
         finally:
             o.hazir.set()
 
-    def _model_gec(self, o: _Oturum, oturum: str, model: str, meta: dict, ozet: str, eski, neden: str) -> None:
+    def _model_gec(self, o: _Oturum, oturum: str, model: str, meta: dict, ozet: str, eski, neden: str,
+                   alt_model: str | None = None) -> None:
         try:
             eski.kapat()
         except Exception:
@@ -433,7 +468,7 @@ class OturumYoneticisi:
             o.bekleyen.clear()
             o.boyu_izinli.clear()  # izinler önceki modele verildi
             onceki = meta["model"]
-            meta.update(model=model, model_oturumu=None, durum="bos")
+            meta.update(model=model, model_oturumu=None, durum="bos", alt_model=alt_model)
             self._meta_yaz(meta)
         self._kaydet(oturum, olaylar.model_gecisi(onceki, model, neden))
         if not self._surucu_baslat(o, model, meta["mod"], None, ozet):

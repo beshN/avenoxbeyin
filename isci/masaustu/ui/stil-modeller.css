@@ -10,6 +10,7 @@
 .model-kart.claude { --vurgu: var(--claude); --vurgu-zemin: var(--claude-zemin); }
 .model-kart.codex { --vurgu: var(--codex); --vurgu-zemin: var(--codex-zemin); }
 .model-kart.agy { --vurgu: var(--agy); --vurgu-zemin: var(--agy-zemin); }
+.model-kart.opencode { --vurgu: var(--opencode); --vurgu-zemin: var(--opencode-zemin); }
 
 .model-kart-bas { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--cizgi-2); }
 .model-isaret { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
@@ -58,3 +59,13 @@
 .model-iskelet i:nth-child(2) { width: 70%; } .model-iskelet i:nth-child(3) { width: 45%; }
 @keyframes model-nefes { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .model-iskelet i { animation: none; } .model-kota-bar i { transition: none; } }
+
+/* OpenCode: anahtar alanı ve OpenCode üzerinden seçilebilir modeller */
+.model-anahtar { display: grid; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--cizgi-2); }
+.model-anahtar-satir { display: flex; gap: 8px; align-items: center; }
+.model-anahtar-satir .girdi { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
+.model-anahtar-durum { font-size: 12px; }
+.model-alt-liste { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.model-alt-liste li { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+.model-alt-liste li .etiket { color: var(--murekkep-3); font-size: 11.5px; }
+.model-satir-baslik { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

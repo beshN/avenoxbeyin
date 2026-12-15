@@ -317,7 +317,7 @@ const sahteServis = (() => {
 
   const isler = [
     { kimlik: "is-1a2b3c4d", ad: "Kanal İşleri 🎬", tur: "uretim", klasor: "/Users/ornek/Kanal İşleri", varsayilan_model: "claude",
-      izinli_modeller: ["claude", "codex", "agy"], test_komutu: "", izinli_komutlar: [], codex_ag: false, beyin: null, olusturma: iso(T0 - 86400 * 9) },
+      izinli_modeller: ["claude", "codex", "agy", "opencode"], test_komutu: "", izinli_komutlar: [], codex_ag: false, beyin: null, olusturma: iso(T0 - 86400 * 9) },
     { kimlik: "is-5e6f7a8b", ad: "Fatura API", tur: "kod", klasor: "/Users/ornek/kod/fatura-api", varsayilan_model: "codex",
       izinli_modeller: ["claude", "codex"], test_komutu: "npm test", izinli_komutlar: ["npm test"], codex_ag: false,
       beyin: { kasa: "/Users/ornek/Beyin", proje: "fatura-api" }, olusturma: iso(T0 - 86400 * 3) },
@@ -333,7 +333,7 @@ const sahteServis = (() => {
   const isAl = (k) => isler.find((i) => i.kimlik === k) || (() => { throw new Hata("is_yok", "İş bulunamadı."); })();
   const oturumAl = (k) => oturumlar.get(k) || (() => { throw new Hata("oturum_yok", "Oturum bulunamadı."); })();
   const acikAl = (k) => { const o = oturumAl(k); if (!o.acik) throw new Hata("oturum_kapali", "Oturum açık değil."); return o; };
-  const meta = (o) => ({ kimlik: o.kimlik, is: o.is, model: o.model, mod: o.mod, baslik: o.baslik, olusturma: o.olusturma, durum: o.durum, model_oturumu: o.model_oturumu });
+  const meta = (o) => ({ kimlik: o.kimlik, is: o.is, model: o.model, mod: o.mod, baslik: o.baslik, olusturma: o.olusturma, durum: o.durum, model_oturumu: o.model_oturumu, ...(o.alt_model ? { alt_model: o.alt_model } : {}) });
 
   // Gerçek servis gibi: `zaman` epoch saniye (ondalıklı).
   const zamanSn = () => Math.round(Date.now()) / 1000;
@@ -442,6 +442,7 @@ const sahteServis = (() => {
         claude: { kurulu: true, surum: "2.1.346", giris: true },
         codex: { kurulu: true, surum: "0.177.4", giris: true },
         agy: { kurulu: true, surum: "1.5.30", giris: null },
+        opencode: { kurulu: true, surum: "1.19.6", giris: true },
       },
       kasa: window.__MOCK_KASA__ === undefined ? "/Users/ornek/Beyin" : window.__MOCK_KASA__, surum: "0.0.0-deneme",
     }),
@@ -451,7 +452,7 @@ const sahteServis = (() => {
       if (!ad || ad.length > 80) throw new Hata("ad_gecersiz", "İş adı 1–80 karakter olmalı.");
       if (!["kod", "uretim"].includes(p.tur)) throw new Hata("tur_gecersiz", "Geçersiz iş türü.");
       const is = { kimlik: "is-" + rastgele(), ad, tur: p.tur, klasor: p.klasor || "/Users/ornek/İşler/" + ad,
-        varsayilan_model: p.varsayilan_model || "claude", izinli_modeller: p.izinli_modeller || ["claude", "codex", "agy"],
+        varsayilan_model: p.varsayilan_model || "claude", izinli_modeller: p.izinli_modeller || ["claude", "codex", "agy", "opencode"],
         test_komutu: p.test_komutu || "", izinli_komutlar: p.izinli_komutlar || [], codex_ag: !!p.codex_ag, beyin: null, olusturma: iso(simdiSn()) };
       isler.push(is);
       const yanit = p.tur === "kod" ? { ...is, uyari: "git_yok" } : { ...is };
@@ -463,15 +464,16 @@ const sahteServis = (() => {
     "oturum.liste": ({ is }) => [...oturumlar.values()].filter((o) => o.is === is).map(meta),
     // Gerçek servis gibi: kapalı (sürücüsüz) oturuma gönderim/mod/model `oturum_kapali` verir; `ac` mod
     // verilmezse kayıtlı modu kullanır, açık oturumda olduğu gibi döner.
-    "oturum.ac": ({ is, model, mod, oturum }) => {
+    "oturum.ac": ({ is, model, mod, oturum, alt_model }) => {
       isAl(is);
       if (oturum) {
         const o = oturumAl(oturum);
-        if (!o.acik) { o.model = model || o.model; o.mod = mod || o.mod; o.acik = true; }
+        if (!o.acik) { if (model && model !== o.model) o.alt_model = null; o.model = model || o.model; o.mod = mod || o.mod; o.acik = true; }
+        if (model === "opencode" && alt_model) o.alt_model = alt_model;
         o.durum = o.durum === "yarida" ? "bos" : o.durum;
         return meta(o);
       }
-      const o = { kimlik: "o-" + rastgele(), is, model, mod: mod || "onayli", baslik: "", olusturma: iso(simdiSn()), durum: "bos", model_oturumu: "mu-" + rastgele(),
+      const o = { kimlik: "o-" + rastgele(), is, model, alt_model: model === "opencode" ? alt_model || null : null, mod: mod || "onayli", baslik: "", olusturma: iso(simdiSn()), durum: "bos", model_oturumu: "mu-" + rastgele(),
         olaylar: [], kuyruk: [], turde: false, zamanlayicilar: [], bekleyenOnay: null, acik: true };
       oturumlar.set(o.kimlik, o);
       return meta(o);
@@ -491,7 +493,14 @@ const sahteServis = (() => {
       return null;
     },
     "oturum.mod": ({ oturum, mod }) => { acikAl(oturum).mod = mod; return { mod }; },
-    "oturum.model": ({ oturum, model }) => { acikAl(oturum).model = model; return { model }; },
+    "oturum.model": ({ oturum, model, alt_model }) => {
+      const o = acikAl(oturum);
+      if (alt_model && model === "opencode" && !/^[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(alt_model)) throw new Hata("gecersiz_model", "Geçersiz OpenCode modeli");
+      o.alt_model = model === "opencode" ? alt_model || (o.model === "opencode" ? o.alt_model : null) : null;
+      o.model = model;
+      (window.__MOCK_MODEL_CAGRILARI__ ||= []).push({ oturum, model, alt_model: alt_model || null });
+      return { model };
+    },
     "oturum.olaylar": ({ oturum }) => oturumAl(oturum).olaylar.filter((e) => e.tur !== "metin_parca"),
     "oturum.kapat": ({ oturum }) => {
       const o = oturumAl(oturum);

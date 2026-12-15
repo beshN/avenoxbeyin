@@ -224,6 +224,25 @@ class OturumTesti(unittest.TestCase):
         m = self.meta(o)
         self.assertEqual((m["model"], m["model_oturumu"]), ("codex", None))
 
+    def test_opencode_alt_model(self):
+        o = self.y.ac(self.is_["kimlik"], "opencode", "onayli", alt_model="opencode-go/kimi-k3.1-pro")["kimlik"]
+        s1 = self.surucu()
+        self.assertEqual((s1.model_adi, s1.model), ("opencode", "opencode-go/kimi-k3.1-pro"))
+        self.assertEqual(self.meta(o)["alt_model"], "opencode-go/kimi-k3.1-pro")
+        secilen = []
+        s1.alt_model_sec = secilen.append  # aynı sağlayıcıda alt model: oturum kapanmaz
+        self.y.model(o, "opencode", alt_model="opencode-go/gpt-6-luna")
+        self.assertIs(self.surucu(), s1)
+        self.assertEqual(secilen, ["opencode-go/gpt-6-luna"])
+        self.assertEqual(self.meta(o)["alt_model"], "opencode-go/gpt-6-luna")
+        with self.assertRaises(HataYanit):
+            self.y.model(o, "opencode", alt_model="boşluklu model")
+        self.y.model(o, "claude")  # başka sağlayıcı: alt model temizlenir
+        self.assertIsNone(self.meta(o).get("alt_model"))
+        self.assertIsNone(self.surucu().model)
+        o2 = self.y.ac(self.is_["kimlik"], "claude", "onayli", alt_model="opencode-go/glm-5.3")["kimlik"]
+        self.assertNotIn("alt_model", self.meta(o2))  # yalnız OpenCode'da anlamlı
+
     def test_mod_durdur_kapat(self):
         o = self.ac()
         self.y.mod(o, "plan")
@@ -283,7 +302,8 @@ class OturumTesti(unittest.TestCase):
             raise SurucuHatasi("kurulu_degil", "yok")
 
         y = OturumYoneticisi(self.kok, self.depo, lambda a, v: None, surucu_fabrikasi=fabrika_yok)
-        self.assertEqual(y.kota_oku(), {"claude": "bilinmiyor", "codex": "bilinmiyor", "agy": "bilinmiyor"})
+        self.assertEqual(y.kota_oku(), {"claude": "bilinmiyor", "codex": "bilinmiyor", "agy": "bilinmiyor",
+                                       "opencode": "bilinmiyor"})
 
 
 if __name__ == "__main__":

@@ -4312,6 +4312,7 @@ GIZLEME_KALIPLARI = (
     (re.compile(r"\bsk-(?:ant-|proj-|svcacct-)?[A-Za-z0-9_-]{20,}"), GIZLI),        # OpenAI / Anthropic
     (re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"), GIZLI),  # GitHub
     (re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"), GIZLI),                              # GitLab
+    (re.compile(r"\boc_sk_[A-Za-z0-9_-]{16,}"), GIZLI),                             # OpenCode
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), GIZLI),                           # AWS erişim anahtarı
     (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), GIZLI),                          # Slack
     (re.compile(r"\bAIza[0-9A-Za-z_-]{35}"), GIZLI),                                 # Google API

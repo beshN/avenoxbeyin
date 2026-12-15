@@ -9,6 +9,7 @@
 .ak-altajan[data-model="claude"] { --aa-renk: var(--claude); }
 .ak-altajan[data-model="codex"] { --aa-renk: var(--codex); }
 .ak-altajan[data-model="agy"] { --aa-renk: var(--agy); }
+.ak-altajan[data-model="opencode"] { --aa-renk: var(--opencode); }
 .ak-altajan[data-durum="onay"] { box-shadow: inset 0 0 0 1.5px var(--uyari), inset 3px 0 0 var(--aa-renk); }
 .ak-altajan[data-durum="hata"] { box-shadow: inset 0 0 0 1px var(--hata), inset 3px 0 0 var(--hata); }
 
@@ -84,6 +85,7 @@
 .aa-oge-nokta.claude { background: var(--claude); }
 .aa-oge-nokta.codex { background: var(--codex); }
 .aa-oge-nokta.agy { background: var(--agy); }
+.aa-oge-nokta.opencode { background: var(--opencode); }
 
 @media (prefers-reduced-motion: reduce) {
   .aa-nokta { animation: none !important; }

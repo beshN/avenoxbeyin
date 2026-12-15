@@ -217,6 +217,8 @@ try {
     await g.click("#yeni-sohbet");
     await g.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
     await g.click('.mod-dugme[data-mod="onayli"]');
+    // sahte servis yanıtları rastgele gecikir: mod isteği gönderimden önce işlensin (yarış testin değil mock'un)
+    await g.waitForFunction(() => window.sahteServis.oturumlar.get(document.querySelector(".sohbet").dataset.oturum)?.mod === "onayli", null, { timeout: 3000 });
     await g.fill(".sohbet-girdi", "merhaba.txt dosyasını oluştur");
     await g.press(".sohbet-girdi", "Enter");
     await g.waitForSelector(".ak-onay", { timeout: 6000 });

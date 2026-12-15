@@ -51,7 +51,7 @@ function baslat(ana, modelAd, gorev, ajanAd) {
   const anaO = S.oturumlar.get(ana);
   if (!anaO) throw new S.Hata("oturum_yok", "Oturum bulunamadı.");
   const ajan = ajanAd ? AJANLAR.find((a) => a.ad === ajanAd) : null;
-  const model = modelAd === "gemini" ? "agy" : modelAd || ajan?.isci[0] || "claude";
+  const model = modelAd === "gemini" ? "agy" : modelAd === "hizli" ? "opencode" : modelAd || ajan?.isci[0] || "claude";
   const is = S.isler.find((i) => i.kimlik === anaO.is);
   if (is && !is.izinli_modeller.includes(model)) throw new S.Hata("model_izinsiz", `${model} bu işte izinli değil.`);
   const salt = !!ajan?.salt_okur;
@@ -111,7 +111,7 @@ S.ekle({
     const m = /^@([a-z0-9][a-z0-9-]*)\s+([\s\S]+)$/.exec((p.metin || "").trim());
     if (m) {
       const ad = m[1];
-      const model = ["claude", "codex", "gemini", "agy"].includes(ad) ? ad : null;
+      const model = ["claude", "codex", "gemini", "agy", "opencode", "hizli"].includes(ad) ? ad : null;
       const ajan = !model && AJANLAR.find((a) => a.ad === ad) ? ad : null;
       if (model || ajan) {
         const k = baslat(p.oturum, model, m[2].trim(), ajan);

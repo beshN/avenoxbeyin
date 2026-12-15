@@ -20,6 +20,7 @@ try {
   await sayfa.locator("#yeni-sohbet").click();
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
   await sayfa.click('.mod-dugme[data-mod="onayli"]');
+  await sayfa.waitForFunction(() => window.sahteServis.oturumlar.get(document.querySelector(".sohbet").dataset.oturum)?.mod === "onayli", null, { timeout: 3000 });
   const ilk = await aktif();
 
   // ---- düğme sohbet başlığında

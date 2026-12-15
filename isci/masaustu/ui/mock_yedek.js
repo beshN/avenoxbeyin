@@ -8,7 +8,7 @@ const isleniyor = new Set();
 
 const zamanSn = () => Math.round(Date.now()) / 1000;
 const yaz = (o, ev) => { o.olaylar.push({ zaman: zamanSn(), ...ev }); S.olay("oturum.olay", { oturum: o.kimlik, olay: ev }); };
-const MODELLER = ["claude", "codex", "agy"];
+const MODELLER = ["claude", "codex", "agy", "opencode"];
 
 if (typeof S?.ekle === "function") S.ekle({
   "yedek.karar": ({ oturum, oneri, karar, model }) => {
@@ -28,6 +28,8 @@ if (typeof S?.ekle === "function") S.ekle({
     isleniyor.add(oneri);
     const onceki = o.model;
     o.model = yeni;
+    // Claude/Codex yerine OpenCode: Kimi K3.1 Pro (gerçek serviste ek_yedek.yedek_alt_model)
+    o.alt_model = yeni === "opencode" && ["claude", "codex"].includes(onceki) ? "opencode-go/kimi-k3.1-pro" : null;
     yaz(o, { tur: "model_gecisi", onceki, yeni, neden: "yedek" });
     yaz(o, cevap("kabul", yeni));
     if (ilk.son_istek) {

@@ -19,7 +19,7 @@ const anaOturum = () => sayfa.evaluate(() => document.querySelector(".sohbet").d
 
 try {
   await sayfa.waitForSelector("#sol .sol-is", { timeout: 5000 });
-  await sayfa.locator('#sol .sol-is[data-tur="uretim"]').click(); // Kanal İşleri: üç model izinli
+  await sayfa.locator('#sol .sol-is[data-tur="uretim"]').click(); // Kanal İşleri: dört model izinli
   await sayfa.waitForSelector(".sohbet-ust", { timeout: 5000 });
   await sayfa.locator("#yeni-sohbet").click();
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
@@ -28,10 +28,10 @@ try {
   // ---- "@" menüsü
   await yaz("@");
   await sayfa.waitForSelector(".aa-menu .aa-oge", { timeout: 3000 });
-  await sayfa.waitForFunction(() => document.querySelectorAll(".aa-menu .aa-oge").length === 15, null, { timeout: 3000 });
+  await sayfa.waitForFunction(() => document.querySelectorAll(".aa-menu .aa-oge").length === 17, null, { timeout: 3000 });
   const adlar = await sayfa.locator(".aa-menu .aa-oge .aa-oge-ad").allTextContents();
-  kontrol("@ menüsünde 3 model + 12 hazır ajan var", adlar.length === 15
-    && ["Claude Code", "Codex", "Gemini (Antigravity)", "Kod İnceleyici", "Uygulayıcı"].every((a) => adlar.includes(a)), adlar.join(","));
+  kontrol("@ menüsünde 5 model (OpenCode, hızlı alt ajan dahil) + 12 hazır ajan var", adlar.length === 17
+    && ["Claude Code", "Codex", "Gemini (Antigravity)", "OpenCode", "Hızlı alt ajan", "Kod İnceleyici", "Uygulayıcı"].every((a) => adlar.includes(a)), adlar.join(","));
   kontrol("menüde Modeller ve Hazır ajanlar grupları", (await sayfa.locator(".aa-menu .aa-grup").allTextContents()).join("|") === "Modeller|Hazır ajanlar");
   kontrol("hazır ajanlar kipini gösterir", (await sayfa.locator('.aa-oge[data-deger="kod-inceleyici"] .aa-oge-kip').textContent()) === "Salt okur"
     && (await sayfa.locator('.aa-oge[data-deger="uygulayici"] .aa-oge-kip').textContent()) === "Yazar");

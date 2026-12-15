@@ -1,6 +1,6 @@
 // Sohbet ekranı: akış (akan metin, araç satırları, onay kartları), giriş, model/mod seçici, Durdur.
 // Geçmiş oturum.olaylar ile çizilir, sonra oturum.olay dinlenir.
-import { h, bosalt, ikon, hataTost, ISCILER } from "../temel.js";
+import { h, bosalt, ikon, hataTost, ISCILER, STUDYO_MODELLERI } from "../temel.js";
 import { istek, dinle } from "../servis.js";
 import { durum, durumDegistir, aktifIsAl, kabukAbone, yeniSohbet } from "./kabuk.js";
 import { turGlyph, isMenusu } from "./yan.js";
@@ -38,6 +38,9 @@ async function fazlayiKapat() {
 }
 dinle("servis.coktu", () => { acikSira = []; }); // servis yeniden başlar: hiçbir oturum açık değil
 // Yeni sohbeti kabuk (yan menü, Konular) açar; açık-oturum sınırına buradan dahil edilir.
+// OpenCode üzerinden seçilebilir modeller: servis başına bir kez okunur.
+let altModellerSozu = null;
+const altModellerAl = () => (altModellerSozu ||= istek("modeller.alt_modeller").catch(() => { altModellerSozu = null; return { opencode: [] }; }));
 window.addEventListener("isci:oturum-acildi", (e) => { if (e.detail?.oturum) oturumKullanildi(e.detail.oturum, e.detail.is); });
 
 function degisiklikAc(yol) {
@@ -94,7 +97,8 @@ export function sohbetAc(oturum) {
   // Oturum kapalıysa (servis/uygulama yeniden başladı, en eski olarak kapatıldı) kayıtlı model ve modla açar.
   async function hazirla() {
     if (!acik) {
-      const m = await istek("oturum.ac", { is: meta?.is || durum.aktifIs, model: meta?.model || "claude", mod: meta?.mod, oturum });
+      const m = await istek("oturum.ac", { is: meta?.is || durum.aktifIs, model: meta?.model || "claude", mod: meta?.mod, oturum,
+        ...(meta?.model === "opencode" && meta?.alt_model ? { alt_model: meta.alt_model } : {}) });
       meta = { ...meta, ...m };
       acik = true;
     }
@@ -112,9 +116,30 @@ export function sohbetAc(oturum) {
     }
   }
   const modelSecici = h("select.model-secici", { "aria-label": "Model", disabled: true, on: { change: async () => {
-    try { await acikIstek("oturum.model", { oturum, model: modelSecici.value }); if (meta) meta.model = modelSecici.value; }
-    catch (e) { hataTost(e, "Model değiştirilemedi"); if (meta) modelSecici.value = meta.model; }
+    try {
+      await acikIstek("oturum.model", { oturum, model: modelSecici.value });
+      if (meta) { meta.model = modelSecici.value; meta.alt_model = null; }
+    } catch (e) { hataTost(e, "Model değiştirilemedi"); if (meta) modelSecici.value = meta.model; }
+    altModelGoster();
   } } });
+  // OpenCode seçiliyken OpenCode üzerinden çalışacak model (GLM-5.3 varsayılan, Kimi, DeepSeek...).
+  const altModelSecici = h("select.alt-model-secici", { "aria-label": "OpenCode modeli", hidden: true, disabled: true, on: { change: async () => {
+    const onceki = meta?.alt_model || null;
+    try {
+      await acikIstek("oturum.model", { oturum, model: "opencode", alt_model: altModelSecici.value });
+      if (meta) meta.alt_model = altModelSecici.value;
+    } catch (e) { hataTost(e, "OpenCode modeli değiştirilemedi"); altModelGoster(onceki); }
+  } } });
+  async function altModelGoster(secili) {
+    const opencode = meta?.model === "opencode";
+    altModelSecici.hidden = !opencode;
+    if (!opencode) return;
+    const liste = (await altModellerAl())?.opencode || [];
+    const deger = secili !== undefined ? secili : meta?.alt_model;
+    bosalt(altModelSecici, liste.map((m, i) => h("option", { value: m.kimlik, title: `${m.etiket} — ${m.aciklama || ""}`,
+      selected: deger ? m.kimlik === deger : i === 0 }, m.ad)));
+    altModelSecici.title = liste.find((m) => m.kimlik === altModelSecici.value)?.etiket || "OpenCode modeli";
+  }
   const modDugmeleri = MODLAR.map(([m, ad]) => h("button.mod-dugme", { type: "button", role: "radio", dataset: { mod: m }, disabled: true,
     on: { click: () => modDegistir(m) } }, ad));
   const modAnahtari = h("div.mod-anahtar", { role: "radiogroup", "aria-label": "Çalışma modu" }, modDugmeleri);
@@ -123,7 +148,7 @@ export function sohbetAc(oturum) {
   ikon("dur"), "Durdur");
   const gonderDugme = h("button.dugme.birincil.gonder", { type: "button", disabled: true, on: { click: () => gonder() } }, "Gönder");
   const giris = h("div.sohbet-giris", uyariYeri, metinKutusu,
-    h("div.giris-alt", modelSecici, modAnahtari, h("div.bosluk"), durdur, gonderDugme));
+    h("div.giris-alt", modelSecici, altModelSecici, modAnahtari, h("div.bosluk"), durdur, gonderDugme));
   kok.append(kaydir, giris);
   const girisBirak = girisKancalariniBagla({ kutu: metinKutusu, giris, baglam: baglamAl(true) });
 
@@ -134,7 +159,7 @@ export function sohbetAc(oturum) {
     kok.classList.toggle("turde", v);
   };
   const etkinlestir = (acik) => {
-    [metinKutusu, modelSecici, gonderDugme, ...modDugmeleri].forEach((e) => { e.disabled = !acik; });
+    [metinKutusu, modelSecici, altModelSecici, gonderDugme, ...modDugmeleri].forEach((e) => { e.disabled = !acik; });
     if (acik) metinKutusu.focus({ preventScroll: true });
   };
 
@@ -270,8 +295,9 @@ export function sohbetAc(oturum) {
       const liste = await istek("oturum.liste", { is: durum.aktifIs }).catch(() => []);
       meta = liste.find((o) => o.kimlik === oturum) || { kimlik: oturum, model: "claude", mod: "tam", durum: "bos" };
       const is = aktifIsAl();
-      const modeller = [...new Set([...(is?.izinli_modeller || ["claude", "codex", "agy"]), meta.model])];
+      const modeller = [...new Set([...(is?.izinli_modeller || STUDYO_MODELLERI), meta.model])];
       bosalt(modelSecici, modeller.map((m) => h("option", { value: m, selected: m === meta.model }, ISCILER[m]?.ad || m)));
+      altModelGoster();
       modGoster(meta.mod);
       const gecmis = await istek("oturum.olaylar", { oturum });
       if (birakildi) return;

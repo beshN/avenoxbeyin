@@ -388,6 +388,22 @@ class AtKisayoluTesti(Temel):
         bekle_kosul(lambda: len(self.y.alt_oturumlar(self.ana)) == 2, ne="ikinci alt oturum")
         self.assertEqual(sorted(m["model"] for m in self.y.alt_oturumlar(self.ana)), ["agy", "codex"])
 
+    def test_hizli_alt_ajan_opencode_flash(self):
+        self.kur()
+        r = self.y.gonder(self.ana, "@hizli testleri yaz")
+        self.assertEqual(r["durum"], "islendi")
+        bekle_kosul(lambda: len(self.y.alt_oturumlar(self.ana)) == 1, ne="alt oturum")
+        alt = self.y.alt_oturumlar(self.ana)[0]
+        self.assertEqual((alt["model"], alt["alt_model"]), ("opencode", "opencode-go/deepseek-v4.1-flash"))
+        bekle_kosul(lambda: alt["kimlik"] in self.y._acik and self.alt_surucu(alt["kimlik"]) is not None, ne="sürücü")
+        self.assertEqual(self.alt_surucu(alt["kimlik"]).model, "opencode-go/deepseek-v4.1-flash")
+        r = self.calistir(model="opencode")  # MCP üzerinden: OpenCode varsayılan modeli
+        self.assertFalse(r.get("hata"), r)
+        bekle_kosul(lambda: len(self.y.alt_oturumlar(self.ana)) == 2, ne="ikinci alt oturum")
+        ikinci = [m for m in self.y.alt_oturumlar(self.ana) if m["kimlik"] != alt["kimlik"]][0]
+        self.assertEqual(ikinci["model"], "opencode")
+        self.assertIsNone(ikinci.get("alt_model"))
+
     def test_at_ajan_adi(self):
         self.kur()
         r = self.y.gonder(self.ana, "@kod-inceleyici son commit'e bak")

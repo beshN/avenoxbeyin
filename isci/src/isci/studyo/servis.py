@@ -56,6 +56,11 @@ def _ortam_oku(kok: Path) -> dict:
         modeller[m] = {"kurulu": kurulu, "surum": _surum_satiri(sorgular.get("--version")) if kurulu else None,
                        "giris": giris}
     try:
+        from studyo import opencode
+        modeller["opencode"] = opencode.ortam_bilgisi(kok)  # isci_yonet işçisi değil: Stüdyo'ya özgü sağlayıcı
+    except Exception:
+        modeller["opencode"] = {"kurulu": False, "surum": None, "giris": None}
+    try:
         kasa = yonet._beyin_kasa()
     except Exception:
         kasa = None
@@ -174,16 +179,21 @@ def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None,
         y = yonetici
         servis.kaydet("oturum.liste", lambda p: y.liste(al(p, "is")[0]))
 
+        def _alt(p) -> dict:
+            """OpenCode alt modeli (ör. opencode-go/glm-5.3) yalnız verildiyse iletilir."""
+            a = p.get("alt_model") if isinstance(p, dict) else None
+            return {"alt_model": a} if isinstance(a, str) and a else {}
+
         def oturum_ac(p):
             is_, model = al(p, "is", "model")
-            return y.ac(is_, model, p.get("mod") or None, p.get("oturum"))  # mod yoksa kayıtlı mod
+            return y.ac(is_, model, p.get("mod") or None, p.get("oturum"), **_alt(p))  # mod yoksa kayıtlı mod
 
         # Sürücü başlatma (agy ≤ 120 sn + Beyin bağlamı) ve model geçişi yavaştır: arka planda.
         servis.kaydet("oturum.ac", oturum_ac, arka_plan=True)
         servis.kaydet("oturum.gonder", lambda p: y.gonder(*al(p, "oturum", "metin")))
         servis.kaydet("oturum.durdur", lambda p: y.durdur(al(p, "oturum")[0]) or {"tamam": True})
         servis.kaydet("oturum.mod", lambda p: y.mod(*al(p, "oturum", "mod")) or {"tamam": True})
-        servis.kaydet("oturum.model", lambda p: y.model(*al(p, "oturum", "model")) or {"tamam": True},
+        servis.kaydet("oturum.model", lambda p: y.model(*al(p, "oturum", "model"), **_alt(p)) or {"tamam": True},
                       arka_plan=True)
         servis.kaydet("oturum.olaylar", lambda p: y.olaylar(al(p, "oturum")[0]))
         servis.kaydet("oturum.kapat", lambda p: y.kapat(al(p, "oturum")[0]) or {"tamam": True})

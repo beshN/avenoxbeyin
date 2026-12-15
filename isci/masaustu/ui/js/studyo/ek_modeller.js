@@ -1,7 +1,8 @@
 // Modeller ekranı: her model CLI'sı için kurulu / sürüm / giriş / kota durumu ve "Giriş yap".
 // Giriş, CLI'nın kendi komutuyla kullanıcının terminalinde yapılır (parola ve jeton İşçi'den geçmez);
-// API anahtarı yolu yoktur: abonelik girişi yoksa kart "Giriş yap" der.
-import { h, bosalt, ikon, tost, hataTost, bekleyen, panoyaKopyala, ISCILER, ISCI_ADLARI } from "../temel.js";
+// API anahtarı yolu yoktur: abonelik girişi yoksa kart "Giriş yap" der. İstisna OpenCode: OpenCode Go aboneliği
+// API anahtarıyla çalışır; anahtar yalnız bu kartta girilir, kullanıcının makinesinde saklanır ve geri gösterilmez.
+import { h, bosalt, ikon, tost, hataTost, bekleyen, panoyaKopyala, ISCILER, STUDYO_MODELLERI } from "../temel.js";
 import { istek, dinle } from "../servis.js";
 import { ekranKaydet } from "./kayit.js";
 import { kotaRenk } from "./kota.js";
@@ -31,6 +32,7 @@ function kotaBolumu(model, d) {
   const k = d.kota;
   if (!d.kurulu) return h("div.model-kota.yok", h("span.soluk", "Kota okunamıyor: model kurulu değil."));
   if (model === "agy") return h("div.model-kota.yok", h("span.soluk", "Kota okunamaz: Antigravity kota bilgisi sunmuyor."));
+  if (model === "opencode") return h("div.model-kota.yok", h("span.soluk", "Kota okunamaz: OpenCode Go aylık tavanı CLI'dan okunmuyor."));
   if (!k || k === "bilinmiyor" || typeof k !== "object") {
     return h("div.model-kota.yok", h("span.soluk", "Kota bilinmiyor: ilk kullanımdan sonra görünür."));
   }
@@ -83,6 +85,66 @@ function komutKutusu(komut, neden) {
       h("button.dugme.kucuk.sade", { type: "button", "aria-label": "Komutu kopyala", on: { click: () => panoyaKopyala(metin, "Komut kopyalandı") } }, ikon("kopya"))));
 }
 
+// OpenCode anahtarı: maskeli alan, Kaydet/Sil; yalnız "kayıtlı" durumu gösterilir, anahtar asla geri yazılmaz.
+function anahtarBolumu(d, yenile) {
+  const kayitli = !!d.anahtar?.kayitli;
+  const ortamda = !!d.anahtar?.ortamda;
+  const girdi = h("input.girdi.model-anahtar-girdi", { type: "password", autocomplete: "off", spellcheck: "false",
+    placeholder: kayitli ? "Yeni anahtar (değiştirmek için)" : "oc_sk_…", "aria-label": "OpenCode anahtarı" });
+  const durum = h("span.model-anahtar-durum", kayitli ? h("span.rozet.iyi", "kayıtlı")
+    : ortamda ? h("span.rozet.cerceve", "ortam değişkeninden (OPENCODE_API_KEY)") : h("span.rozet.uyari", "kayıtlı değil"));
+  const kaydet = h("button.dugme.kucuk.birincil.model-anahtar-kaydet", { type: "button" }, "Kaydet");
+  const sil = h("button.dugme.kucuk.sade.model-anahtar-sil", { type: "button", disabled: !kayitli }, "Sil");
+  kaydet.addEventListener("click", () => bekleyen(kaydet, async () => {
+    const anahtar = girdi.value.trim();
+    if (!anahtar) { girdi.focus(); return; }
+    try {
+      await istek("modeller.opencode_anahtar_kaydet", { anahtar });
+      girdi.value = "";
+      tost("OpenCode anahtarı kaydedildi", "Anahtar yalnız bu bilgisayarda saklanır.");
+      yenile();
+    } catch (e) { hataTost(e, "Anahtar kaydedilemedi"); }
+  }));
+  girdi.addEventListener("keydown", (e) => { if (e.key === "Enter") kaydet.click(); });
+  sil.addEventListener("click", () => bekleyen(sil, async () => {
+    try {
+      await istek("modeller.opencode_anahtar_sil");
+      tost("OpenCode anahtarı silindi");
+      yenile();
+    } catch (e) { hataTost(e, "Anahtar silinemedi"); }
+  }));
+  return h("div.model-anahtar",
+    h("div.model-satir-baslik", h("span.model-ad", "OpenCode anahtarı"), durum),
+    h("div.model-anahtar-satir", girdi, kaydet, sil),
+    h("span.soluk.model-alt-not", "Anahtar bu bilgisayarda, İşçi ayar klasöründe saklanır; depoya ve günlüklere yazılmaz."));
+}
+
+function altModelListesi(d) {
+  const liste = Array.isArray(d.alt_modeller) ? d.alt_modeller : [];
+  if (!liste.length) return null;
+  return h("div.model-satir", h("span.model-ad", "Modeller"),
+    h("ul.model-alt-liste", liste.map((m, i) => h("li", { dataset: { kimlik: m.kimlik }, title: m.aciklama || "" },
+      h("strong", m.ad), h("span.etiket", m.etiket + (i === 0 && !/varsayılan/i.test(m.etiket || "") ? " · varsayılan" : ""))))));
+}
+
+function opencodeKarti(d, yenile) {
+  const bilgi = ISCILER.opencode;
+  const girisRozet = !d.kurulu ? h("span.rozet.cerceve.model-giris", "Kurulu değil")
+    : d.giris === true ? h("span.rozet.iyi.model-giris", "Anahtar hazır") : h("span.rozet.uyari.model-giris", "Anahtar gerekli");
+  return h("article.model-kart.opencode", { dataset: { model: "opencode" } },
+    h("header.model-kart-bas",
+      h("span.model-isaret.opencode", { "aria-hidden": "true" }, bilgi.ad[0]),
+      h("div.model-baslik", h("h3", bilgi.ad), h("span.soluk", "OpenCode Go · GLM, Kimi, DeepSeek, GPT")),
+      girisRozet),
+    d.kurulu && d.giris_notu ? h("div.uyari-not.sari.model-not", ikon("bilgi"), d.giris_notu) : null,
+    h("div.model-satirlar",
+      surumSatiri(d),
+      h("div.model-satir", h("span.model-ad", "Kota"), kotaBolumu("opencode", d)),
+      altModelListesi(d)),
+    anahtarBolumu(d, yenile),
+    d.kurulu ? null : h("footer.model-kart-alt", h("span.soluk.model-alt-not", "Önce CLI'yı kurun: npm i -g opencode-ai")));
+}
+
 function modelKarti(model, d, girisDenendi) {
   const bilgi = ISCILER[model];
   const girisYok = d.kurulu && d.giris !== true;
@@ -118,12 +180,12 @@ function ciz(kok) {
   const yenileDugme = h("button.dugme", { type: "button" }, ikon("yenile"), "Yeniden denetle");
   const sayfa = h("div.sayfa.modeller-sayfa",
     h("div.modeller-bas",
-      h("p.soluk", "Claude Code, Codex ve Antigravity kendi aboneliğinizle çalışır. İşçi API anahtarı istemez ve kimlik dosyalarına dokunmaz."),
+      h("p.soluk", "Claude Code, Codex ve Antigravity kendi aboneliğinizle çalışır; İşçi onlar için API anahtarı istemez ve kimlik dosyalarına dokunmaz. OpenCode, OpenCode Go anahtarınızla çalışır: anahtar yalnız bu bilgisayarda saklanır."),
       yenileDugme),
     izgara);
   kok.append(sayfa);
 
-  const yukleniyorCiz = () => bosalt(izgara, ISCI_ADLARI.map((m) =>
+  const yukleniyorCiz = () => bosalt(izgara, STUDYO_MODELLERI.map((m) =>
     h(`article.model-kart.${m}.yukleniyor-kart`, { dataset: { model: m }, "aria-busy": "true" },
       h("header.model-kart-bas", h(`span.model-isaret.${m}`, ISCILER[m].ad[0]), h("div.model-baslik", h("h3", ISCILER[m].ad), h("span.soluk", "Denetleniyor…"))),
       h("div.model-iskelet", h("i"), h("i"), h("i")))));
@@ -140,8 +202,10 @@ function ciz(kok) {
     try {
       const { modeller } = await istek("modeller.durum");
       if (birakildi) return;
-      bosalt(izgara, ISCI_ADLARI.map((m) => modelKarti(m, modeller?.[m] || { kurulu: false, giris: null, kota: "bilinmiyor" },
-        () => { girisBekleniyor = true; })));
+      bosalt(izgara, STUDYO_MODELLERI.map((m) => {
+        const d = modeller?.[m] || { kurulu: false, giris: null, kota: "bilinmiyor" };
+        return m === "opencode" ? opencodeKarti(d, () => yenile()) : modelKarti(m, d, () => { girisBekleniyor = true; });
+      }));
     } catch (e) {
       if (!birakildi) hataCiz(e);
     } finally {

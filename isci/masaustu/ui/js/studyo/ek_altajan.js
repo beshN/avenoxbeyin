@@ -270,6 +270,8 @@ const MODELLER = [
   { deger: "claude", model: "claude", ad: "Claude Code", aciklama: "Anthropic" },
   { deger: "codex", model: "codex", ad: "Codex", aciklama: "OpenAI" },
   { deger: "gemini", model: "agy", ad: "Gemini (Antigravity)", aciklama: "Google" },
+  { deger: "opencode", model: "opencode", ad: "OpenCode", aciklama: "GLM-5.3 · OpenCode Go" },
+  { deger: "hizli", model: "opencode", ad: "Hızlı alt ajan", aciklama: "OpenCode · DeepSeek V4.1 Flash" },
 ];
 const ajanOnbellegi = new Map(); // iş kimliği -> Promise<ajan[]>
 

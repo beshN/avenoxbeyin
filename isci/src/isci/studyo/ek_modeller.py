@@ -3,6 +3,9 @@
 Yalnız resmi CLI'ların kendi durum sorguları çalıştırılır (kimlik dosyası ya da jeton okunmaz); çıktıdan
 yalnız "girişli mi" ve "abonelik girişi mi" yorumlanır, e-posta gibi ayrıntılar yanıta ya da günlüğe girmez.
 API anahtarıyla giriş abonelik sayılmaz: Stüdyo API'ye geçmez, "Giriş yap" der.
+
+OpenCode istisnadır: kendi aboneliği (OpenCode Go) API anahtarıyla çalışır. Anahtar yalnız bu ekrandan kullanıcının
+makinesine (<KOK>/studyo/opencode.json, 0600) yazılır; yanıtlar yalnız "kayıtlı mı" bilgisini taşır.
 """
 import json
 import os
@@ -12,10 +15,10 @@ import threading
 
 from studyo.protokol import HataYanit
 
-MODELLER = ("claude", "codex", "agy")
+MODELLER = ("claude", "codex", "agy", "opencode")
 
 # Faz 1'de doğrulanan CLI sürümleri (ana.küçük uyumu denetlenir).
-DOGRULANAN_SURUM = {"claude": "2.1.346", "codex": "0.177.4", "agy": "1.5.30"}
+DOGRULANAN_SURUM = {"claude": "2.1.346", "codex": "0.177.4", "agy": "1.5.30", "opencode": "1.19.6"}
 
 # CLI'nın kendi giriş komutu; Rust tarafındaki izinli komut tablosuyla aynı olmalıdır (terminal.rs).
 # Claude: abonelik girişi (`--claudeai`, Console/API değil). Codex: ChatGPT girişi (`--with-api-key` yok).
@@ -94,7 +97,13 @@ def _uyumlu(model: str, surum: str | None):
 
 
 def kaydet(ctx) -> None:
+    from studyo import opencode as oc
+
     def giris_sorgula(model: str, sonuc: dict) -> None:
+        if model not in DURUM_SORGUSU:  # OpenCode: CLI sorgusu yok, anahtar durumu
+            sonuc[model] = (True, None) if oc.etkin_anahtar(ctx.kok) else (
+                None, "OpenCode anahtarı kayıtlı değil: aşağıdan ekleyin (ya da `opencode auth login`).")
+            return
         try:
             kod, cikti = _calistir(model, DURUM_SORGUSU[model])
             sonuc[model] = _giris_yorumla(model, kod, cikti)
@@ -123,13 +132,32 @@ def kaydet(ctx) -> None:
             bilgi = ortam.get(m) or {}
             surum = _surum_temiz(bilgi.get("surum")) if kurulu[m] else None
             giris, giris_notu = sorgular.get(m, (None, None))
-            k = kota.get(m) if m != "agy" else None
+            k = kota.get(m) if m in ("claude", "codex") else None
             sonuc[m] = {"kurulu": kurulu[m], "surum": surum, "dogrulanan_surum": DOGRULANAN_SURUM[m],
                         "surum_uyumlu": _uyumlu(m, surum), "giris": giris if kurulu[m] else None,
                         "giris_notu": giris_notu,
                         "kota": k if isinstance(k, dict) else "bilinmiyor",
-                        "giris_komutu": list(GIRIS_KOMUTU[m])}
+                        "giris_komutu": list(GIRIS_KOMUTU[m]) if m in GIRIS_KOMUTU else None}
+        sonuc["opencode"]["anahtar"] = oc.anahtar_durumu(ctx.kok)
+        sonuc["opencode"]["alt_modeller"] = oc.model_listesi()
         return {"modeller": sonuc}
+
+    def anahtar_kaydet(p: dict) -> dict:
+        anahtar = p.get("anahtar") if isinstance(p, dict) else None
+        try:
+            oc.anahtar_kaydet(ctx.kok, anahtar)
+        except ValueError as e:
+            raise HataYanit("anahtar_gecersiz", str(e)) from None
+        except OSError as e:
+            raise HataYanit("anahtar_yazilamadi", f"Anahtar kaydedilemedi: {type(e).__name__}") from None
+        return oc.anahtar_durumu(ctx.kok)
+
+    def anahtar_sil(_p: dict) -> dict:
+        oc.anahtar_sil(ctx.kok)
+        return oc.anahtar_durumu(ctx.kok)
+
+    def alt_modeller(_p: dict) -> dict:
+        return {"opencode": oc.model_listesi(), "varsayilan": {"opencode": oc.VARSAYILAN_MODEL}}
 
     def giris(p: dict) -> dict:
         model = p.get("model") if isinstance(p, dict) else None
@@ -139,3 +167,6 @@ def kaydet(ctx) -> None:
 
     ctx.yontem("modeller.durum", durum, arka_plan=True)
     ctx.yontem("modeller.giris", giris)
+    ctx.yontem("modeller.opencode_anahtar_kaydet", anahtar_kaydet)
+    ctx.yontem("modeller.opencode_anahtar_sil", anahtar_sil)
+    ctx.yontem("modeller.alt_modeller", alt_modeller)

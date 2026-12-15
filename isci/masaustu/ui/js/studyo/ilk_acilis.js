@@ -1,5 +1,5 @@
 // İlk açılış: model kontrolü, Beyin kasası, ilk iş. Bir kez tamamlanınca localStorage işareti konur.
-import { h, bosalt, pencereAc, panoyaKopyala, ikon, hataTost, tost, ISCILER } from "../temel.js";
+import { h, bosalt, pencereAc, panoyaKopyala, ikon, hataTost, tost, ISCILER, STUDYO_MODELLERI } from "../temel.js";
 import { istek } from "../servis.js";
 import { isci, klasorSec } from "../api.js";
 import { isSihirbazi } from "./is_sihirbazi.js";
@@ -13,6 +13,7 @@ const REHBER = {
   claude: "https://docs.claude.com/en/docs/claude-code/setup",
   codex: "https://github.com/openai/codex",
   agy: "https://antigravity.google/",
+  opencode: "https://opencode.ai/docs/",
 };
 
 export async function ilkAcilis({ zorla = false } = {}) {
@@ -60,8 +61,8 @@ export async function ilkAcilis({ zorla = false } = {}) {
     kasaCiz();
 
     bosalt(govde, h("h2#ilk-baslik", "İşçi'ye hoş geldiniz"),
-      h("p", "İşçi, Claude, Codex ve Antigravity ile bir işin klasöründe sohbet ederek çalışmanızı sağlar. Önce modellerin durumuna bakalım."),
-      h("ul.ilk-modeller", ["claude", "codex", "agy"].map(modelSatiri)),
+      h("p", "İşçi, Claude, Codex, Antigravity ve OpenCode ile bir işin klasöründe sohbet ederek çalışmanızı sağlar. Önce modellerin durumuna bakalım."),
+      h("ul.ilk-modeller", STUDYO_MODELLERI.map(modelSatiri)),
       kasaKutu);
     const perde = pencereAc(h("div.pencere.sihirbaz", { id: "ilk-acilis", role: "dialog", "aria-modal": "true", "aria-labelledby": "ilk-baslik" },
       govde, h("div.pencere-alt", devam)), { kapaninca: coz });

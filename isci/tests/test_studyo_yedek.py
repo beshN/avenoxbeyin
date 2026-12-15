@@ -114,6 +114,25 @@ class OneriTesti(YedekTemel):
                 e = self.oneri_bekle(oturum)
                 self.assertEqual((e["yedek"], e["adaylar"]), (yedek, adaylar))
 
+    def test_kota_dolunca_opencode_kimi_ilk_yedek(self):
+        self.kur(izinli=["claude", "codex", "agy", "opencode"])
+        self.o.ctx.ortam_oku()["modeller"]["opencode"] = {"kurulu": True, "surum": "1.19.6", "giris": True}
+        oturum = self.ac("claude")
+        self.hata(oturum, "kota")
+        e = self.oneri_bekle(oturum)
+        self.assertEqual((e["yedek"], e["adaylar"]), ("opencode", ["opencode", "codex", "agy"]))
+        self.assertEqual(self.karar(oturum, e["kimlik"], "kabul"), {"durum": "tamam"})
+        meta = self.o.yonetici.meta(oturum)
+        self.assertEqual((meta["model"], meta["alt_model"]), ("opencode", "opencode-go/kimi-k3.1-pro"))
+        self.assertEqual(SahteSurucu.ornekler[-1].model, "opencode-go/kimi-k3.1-pro")
+
+    def test_kota_disi_hatada_izinli_sirasi(self):
+        self.kur(izinli=["claude", "codex", "opencode"])
+        self.o.ctx.ortam_oku()["modeller"]["opencode"] = {"kurulu": True, "surum": "1.19.6", "giris": True}
+        oturum = self.ac("claude")
+        self.hata(oturum, "diger", "bir şey oldu")
+        self.assertEqual(self.oneri_bekle(oturum)["adaylar"], ["codex", "opencode"])
+
     def test_yedek_yok(self):
         # Review Focus 4: tek izinli model
         self.kur(izinli=["claude"])

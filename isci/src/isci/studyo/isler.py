@@ -18,7 +18,7 @@ from studyo import anlik as _anlik  # Stüdyo'nun sertleştirilmiş git'i (depo 
 from studyo.protokol import HataYanit
 
 TURLER = ("kod", "uretim")
-MODELLER = ("claude", "codex", "agy")
+MODELLER = ("claude", "codex", "agy", "opencode")
 URETIM_ALT = ("referanslar", "ciktilar", "notlar")
 GUNCELLENEBILIR = ("ad", "varsayilan_model", "izinli_modeller", "test_komutu", "izinli_komutlar",
                    "codex_ag", "beyin")

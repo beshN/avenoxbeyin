@@ -169,7 +169,7 @@ try {
   await sayfa.evaluate(() => { window.__MOCK_KASA__ = null; localStorage.removeItem("isci.ilkAcilisTamam"); });
   await sayfa.evaluate(async () => { const { ilkAcilis } = await import("./js/studyo/ilk_acilis.js"); window.__ilk = ilkAcilis({ zorla: true }); });
   await sayfa.waitForSelector("#ilk-acilis", { timeout: 5000 });
-  kontrol("ilk açılış 3 modeli listeler", (await sayfa.locator("#ilk-acilis .ilk-model").count()) === 3);
+  kontrol("ilk açılış 4 modeli listeler (OpenCode dahil)", (await sayfa.locator("#ilk-acilis .ilk-model").count()) === 4);
   kontrol("kasa yoksa 'Var olan kasayı seç' ve 'Beyin olmadan devam' sunulur",
     await sayfa.locator("#ilk-kasa-sec").isVisible() && await sayfa.locator("#ilk-beyinsiz").isVisible());
   await sayfa.screenshot({ path: path.join(cikti, "ilk-acilis.png") });

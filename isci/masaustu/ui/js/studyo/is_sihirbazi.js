@@ -1,10 +1,11 @@
 // Yeni iş sihirbazı (tasarım 8.4): modal pencere; Promise<Is|null> döner.
-import { h, bosalt, ikon, hataTost, tost, pencereAc, parcali, klasorSecici, panoyaKopyala, ISCILER } from "../temel.js";
+import { h, bosalt, ikon, hataTost, tost, pencereAc, parcali, klasorSecici, panoyaKopyala, ISCILER, STUDYO_MODELLERI } from "../temel.js";
 import { istek } from "../servis.js";
 import { klasorSec } from "../api.js";
 import { durumDegistir, islerYenile } from "./kabuk.js";
 
-const MODELLER = ["claude", "codex", "agy"];
+const MODELLER = STUDYO_MODELLERI;
+const ISTEGE_BAGLI = ["agy", "opencode"]; // kurulu değilse izinli kutusu boş gelir
 const modelAd = (m) => ISCILER[m]?.ad || m;
 const virgullu = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 
@@ -31,7 +32,7 @@ export async function isSihirbazi({ tur: baslangicTur = "uretim" } = {}) {
     const klasorNot = h("div.not");
     const model = h("select.secim", { id: "sih-model", "aria-label": "Varsayılan model" },
       MODELLER.map((m) => h("option", { value: m, disabled: !kurulu(m) }, modelAd(m) + (kurulu(m) ? "" : " (kurulu değil)"))));
-    const izinKutulari = MODELLER.map((m) => ({ m, kutu: h("input", { type: "checkbox", checked: m !== "agy" || kurulu(m), disabled: !kurulu(m), dataset: { model: m } }) }));
+    const izinKutulari = MODELLER.map((m) => ({ m, kutu: h("input", { type: "checkbox", checked: !ISTEGE_BAGLI.includes(m) || kurulu(m), disabled: !kurulu(m), dataset: { model: m } }) }));
     const izin = h("div.onay-satir", izinKutulari.map(({ m, kutu }) => h("label.onay", kutu, modelAd(m))));
     const kurallar = h("textarea.metin-alani", { id: "sih-kurallar", rows: 3, placeholder: "Bu işte hep geçerli kurallar (isteğe bağlı)", "aria-label": "Kurallar" });
     const testKomutu = h("input.girdi", { type: "text", id: "sih-test", placeholder: "npm test", "aria-label": "Test komutu" });

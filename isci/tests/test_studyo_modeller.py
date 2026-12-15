@@ -1,5 +1,6 @@
 """Modeller ekranı: giriş durumu, sürüm uyumu, kota birleşimi, terminalde giriş komutu."""
 import json
+import os
 import sys
 import time
 import unittest
@@ -60,7 +61,11 @@ class ModellerTesti(unittest.TestCase):
         with mock.patch.object(ek_modeller, "_calistir", _sorgu()):
             y = self.cagir(o, "modeller.durum")
         m = y["sonuc"]["modeller"]
-        self.assertEqual(set(m), {"claude", "codex", "agy"})
+        self.assertEqual(set(m), {"claude", "codex", "agy", "opencode"})
+        self.assertFalse(m["opencode"]["kurulu"])  # ortamda yok
+        self.assertIsNone(m["opencode"]["giris_komutu"])
+        self.assertEqual(m["opencode"]["anahtar"], {"kayitli": False, "ortamda": bool(os.environ.get("OPENCODE_API_KEY"))})
+        self.assertEqual(m["opencode"]["alt_modeller"][0]["kimlik"], "opencode-go/glm-5.3")
         self.assertTrue(m["claude"]["kurulu"])
         self.assertEqual(m["claude"]["surum"], "2.1.346")
         self.assertEqual(m["claude"]["dogrulanan_surum"], "2.1.346")
@@ -187,6 +192,51 @@ class ModellerTesti(unittest.TestCase):
             self.assertEqual(ek_modeller.DURUM_SORGUSU[m], v["argv"])
             kod, cikti = v["kod"], v["cikti"]
             self.assertIs(ek_modeller._giris_yorumla(m, kod, cikti)[0], v["beklenen_giris"], m)
+
+
+class OpenCodeAnahtarTesti(ModellerTesti):
+    ANAHTAR = "oc_sk_" + "ornek" * 6  # sahte
+
+    def setUp(self):
+        eski = os.environ.pop("OPENCODE_API_KEY", None)
+        if eski is not None:
+            self.addCleanup(os.environ.__setitem__, "OPENCODE_API_KEY", eski)
+
+    def test_kaydet_durum_sil_anahtari_geri_vermez(self):
+        o = self.kur(_ortam(opencode={"kurulu": True, "surum": "1.19.6", "giris": None}))
+        y = self.cagir(o, "modeller.opencode_anahtar_kaydet", {"anahtar": self.ANAHTAR})
+        self.assertEqual(y["sonuc"], {"kayitli": True, "ortamda": False})
+        self.assertNotIn(self.ANAHTAR, json.dumps(o.cikti))
+        dosya = o.kok / "studyo" / "opencode.json"
+        self.assertTrue(dosya.is_file())
+        if os.name != "nt":
+            self.assertEqual(dosya.stat().st_mode & 0o777, 0o600)
+        with mock.patch.object(ek_modeller, "_calistir", _sorgu()):
+            m = self.cagir(o, "modeller.durum")["sonuc"]["modeller"]["opencode"]
+        self.assertIs(m["giris"], True)
+        self.assertEqual(m["anahtar"]["kayitli"], True)
+        self.assertEqual(m["surum_uyumlu"], True)
+        self.assertNotIn(self.ANAHTAR, json.dumps(o.cikti))
+        y = self.cagir(o, "modeller.opencode_anahtar_sil")
+        self.assertEqual(y["sonuc"]["kayitli"], False)
+        self.assertFalse(dosya.exists())
+        with mock.patch.object(ek_modeller, "_calistir", _sorgu()):
+            m = self.cagir(o, "modeller.durum")["sonuc"]["modeller"]["opencode"]
+        self.assertIsNone(m["giris"])
+        self.assertIn("anahtarı kayıtlı değil", m["giris_notu"])
+
+    def test_gecersiz_anahtar(self):
+        o = self.kur(_ortam())
+        y = self.cagir(o, "modeller.opencode_anahtar_kaydet", {"anahtar": "iki kelime"})
+        self.assertEqual(y["hata"]["kod"], "anahtar_gecersiz")
+
+    def test_alt_modeller(self):
+        o = self.kur(_ortam())
+        y = self.cagir(o, "modeller.alt_modeller")["sonuc"]
+        self.assertEqual([m["ad"] for m in y["opencode"]],
+                         ["GLM-5.3", "Kimi K3.1 Pro", "DeepSeek V4.1 Flash 1214", "GLM-5.4", "DeepSeek V4 Pro",
+                          "GPT-6 Luna"])
+        self.assertEqual(y["varsayilan"]["opencode"], "opencode-go/glm-5.3")
 
 
 if __name__ == "__main__":
