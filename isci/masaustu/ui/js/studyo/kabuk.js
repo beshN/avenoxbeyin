@@ -2,6 +2,7 @@
 import { h, bosalt, ikon, tost, hataTost, kisayolMetni } from "../temel.js";
 import { istek, dinle } from "../servis.js";
 import { kotaGostergesi } from "./kota.js";
+import { sohbetEkrani } from "./sohbet.js";
 
 const GENISLIK_ANAHTAR = "isci.sagGenislik";
 const ACIK_ANAHTAR = "isci.sagAcik";
@@ -149,33 +150,10 @@ function reaktif(ekran) {
     ab = kabukAbone(() => { if (anahtar() !== onceki) { onceki = anahtar(); ciz(kok, ...r); } });
     return ciz(kok, ...r);
   };
-  ekran.birak = () => { ab?.(); ab = null; };
+  const eskiBirak = ekran.birak;
+  ekran.birak = () => { ab?.(); ab = null; eskiBirak?.(); };
   return ekran;
 }
-
-const sohbetler = {
-  ad: "sohbet", baslik: "Sohbetler", ikon: "mesaj",
-  async ciz(kok) {
-    if (!durum.aktifIs) return isYok(kok);
-    const liste = h("ul.oturum-liste");
-    const yeni = h("button.dugme.birincil", { on: { click: async () => {
-      const is = aktifIsAl();
-      try {
-        const o = await istek("oturum.ac", { is: durum.aktifIs, model: is?.varsayilan_model || "claude" });
-        durumDegistir({ aktifOturum: o.kimlik });
-        yenile();
-      } catch (e) { hataTost(e, "Sohbet açılamadı"); }
-    } } }, ikon("yeni"), "Yeni sohbet");
-    const yenile = async () => {
-      const l = await istek("oturum.liste", { is: durum.aktifIs }).catch(() => []);
-      bosalt(liste, l.length ? l.map((o) => h("li", h("button.oturum-satir", { on: { click: () => durumDegistir({ aktifOturum: o.kimlik }) } },
-        h(`i.kota-nokta.${o.model}`), h("span.etiket", o.baslik || "Yeni sohbet"), o.durum === "yarida" ? h("span.rozet.uyari", "yarıda") : null)))
-        : h("li.sol-bos", "Bu işte henüz sohbet yok."));
-    };
-    bosalt(kok, h("div.sayfa", h("div.form-alt", yeni), liste));
-    yenile();
-  },
-};
 
 const dosyalar = {
   ad: "dosyalar", baslik: "Dosyalar", ikon: "klasor",
@@ -209,4 +187,4 @@ const yeniIs = {
   },
 };
 
-export const studyoEkranlari = [reaktif(sohbetler), reaktif(dosyalar), yeniIs];
+export const studyoEkranlari = [reaktif(sohbetEkrani), reaktif(dosyalar), yeniIs];
