@@ -1,7 +1,9 @@
 """Tur başı anlık görüntü: değişiklik listesi ve dosya başına geri al.
 
 Git deposunda anlık, `git stash create` ile üretilen (ya da HEAD) commit kimliğidir; çalışma ağacı ve
-index değişmez. Git yoksa yalnız `kopyala(...)` ile eklenen dosyaların kopyası tutulur.
+index değişmez. Git o anki izlenmeyen dosyaları saklamaz: onların kopyası alınır (boyut sınırlı). İş klasörü
+deponun alt klasörü olabilir: tüm git yolları klasöre göredir (--relative, `taban:./yol`).
+Git yoksa yalnız `kopyala(...)` ile eklenen dosyaların kopyası tutulur.
 """
 import difflib
 import importlib.util
@@ -17,6 +19,8 @@ from pathlib import Path
 from studyo.protokol import HataYanit
 
 DIFF_SINIRI = 200 * 1024
+IZLENMEYEN_DOSYA_SINIRI = 5 * 1024 * 1024
+IZLENMEYEN_TOPLAM_SINIR = 100 * 1024 * 1024
 BOS_AGAC = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _MANIFEST = "manifest.json"
 _YONET = None
@@ -85,7 +89,8 @@ def _goreli(klasor, yol) -> str:
     return rel.as_posix()
 
 
-def al(klasor: str) -> dict:
+def al(klasor: str, izlenmeyen_kopya: bool = True) -> dict:
+    """`izlenmeyen_kopya=False`: izlenmeyen dosyalar kopyalanmaz (oturumun ilk anlığı dışındakiler için)."""
     if _git_mi(klasor):
         kod, cikti = _git(klasor, "stash", "create")
         sha = _metin(cikti).strip() if kod == 0 else ""
@@ -94,12 +99,44 @@ def al(klasor: str) -> dict:
             sha = _metin(cikti).strip() if kod == 0 else ""
         if not sha:
             sha = BOS_AGAC  # henüz commit yok: boş ağaca göre karşılaştır
-        return {"tur": "git", "taban": sha, "izlenmeyen": _izlenmeyen(klasor)}
+        izlenmeyen = _izlenmeyen(klasor)
+        a = {"tur": "git", "taban": sha, "izlenmeyen": izlenmeyen}
+        if izlenmeyen and izlenmeyen_kopya:
+            a.update(dizin=str(_yeni_dizin()), klasor=str(klasor))
+            _izlenmeyenleri_kopyala(a, izlenmeyen)
+        return a
+    return {"tur": "kopya", "dizin": str(_yeni_dizin()), "klasor": str(klasor)}
+
+
+def _yeni_dizin() -> Path:
     kimlik = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
     dizin = _yonet().KOK / "studyo" / "anlik" / kimlik
     (dizin / "dosya").mkdir(parents=True, exist_ok=True)
     (dizin / _MANIFEST).write_text("{}", encoding="utf-8")
-    return {"tur": "kopya", "dizin": str(dizin), "klasor": str(klasor)}
+    return dizin
+
+
+def _izlenmeyenleri_kopyala(anlik: dict, yollar: list) -> None:
+    """Tur başında zaten izlenmeyen dosyaların kopyası (git bunları saklamaz). Büyükler atlanır."""
+    klasor = Path(anlik["klasor"])
+    manifest, toplam = {}, 0
+    for rel in yollar:
+        kaynak = klasor / rel
+        try:
+            boyut = kaynak.stat().st_size
+        except OSError:
+            continue
+        if not kaynak.is_file() or boyut > IZLENMEYEN_DOSYA_SINIRI or toplam + boyut > IZLENMEYEN_TOPLAM_SINIR:
+            continue
+        hedef = Path(anlik["dizin"]) / "dosya" / rel
+        try:
+            hedef.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(kaynak, hedef)
+        except OSError:
+            continue
+        toplam += boyut
+        manifest[rel] = "var"
+    (Path(anlik["dizin"]) / _MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
 
 
 # ---------------------------------------------------------------- kopya türü
@@ -147,6 +184,8 @@ def _kes(diff: str) -> dict:
 
 
 def _kopya_degisiklikler(klasor, anlik) -> list:
+    if not anlik.get("dizin"):
+        return []
     sonuc = []
     for rel, durum in sorted(_manifest(anlik).items()):
         simdiki = Path(klasor) / rel
@@ -167,13 +206,14 @@ def _kopya_degisiklikler(klasor, anlik) -> list:
 # ---------------------------------------------------------------- git türü
 
 def _git_diff(klasor, taban, rel) -> dict:
-    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-renames", taban, "--", rel)
+    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-renames", "--relative", taban, "--", rel)
     return _kes(_metin(cikti) if kod in (0, 1) else "")
 
 
 def _yeni_diff(klasor, rel) -> dict:
-    # Yeni dosya: /dev/null'a karşı fark (çıkış kodu 1 = fark var).
-    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", os.devnull, rel)
+    # Yeni dosya: /dev/null'a karşı fark (çıkış kodu 1 = fark var). git Windows'ta da "/dev/null"u tanır;
+    # os.devnull ("nul") orada gerçek bir dosya yolu sanılır.
+    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", rel)
     return _kes(_metin(cikti) if kod in (0, 1) else "")
 
 
@@ -183,7 +223,8 @@ def degisiklikler(klasor: str, anlik: dict) -> list:
     taban = anlik["taban"]
     onceki = set(anlik.get("izlenmeyen") or [])
     sonuc = {}
-    kod, cikti = _git(klasor, "diff", "--name-status", "-z", "--no-renames", taban)
+    # --relative: iş klasörü deponun alt klasörüyse yalnız onun altı, ona göre yollarla.
+    kod, cikti = _git(klasor, "diff", "--name-status", "-z", "--no-renames", "--relative", taban)
     if kod == 0:
         parcalar = [_metin(p) for p in cikti.split(b"\0")]
         for i in range(0, len(parcalar) - 1, 2):
@@ -194,6 +235,8 @@ def degisiklikler(klasor: str, anlik: dict) -> list:
         if rel in onceki or rel in sonuc:
             continue
         sonuc[rel] = {"yol": rel, "durum": "yeni", **_yeni_diff(klasor, rel)}
+    for d in _kopya_degisiklikler(klasor, anlik):  # tur başında izlenmeyen dosyalardaki değişiklikler
+        sonuc.setdefault(d["yol"], d)
     return [sonuc[k] for k in sorted(sonuc)]
 
 
@@ -209,7 +252,11 @@ def geri_al(klasor: str, anlik: dict, yol: str) -> None:
             hedef.unlink()
         return
     taban = anlik["taban"]
-    kod, _ = _git(klasor, "cat-file", "-e", f"{taban}:{rel}")
+    if anlik.get("dizin") and _manifest(anlik).get(rel) == "var":  # tur başında izlenmeyen, kopyası var
+        hedef.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(anlik["dizin"]) / "dosya" / rel, hedef)
+        return
+    kod, _ = _git(klasor, "cat-file", "-e", f"{taban}:./{rel}")  # ./ : klasöre göre (alt klasör deposu)
     if kod == 0:
         kod, _ = _git(klasor, "restore", f"--source={taban}", "--worktree", "--", rel)
         if kod != 0:

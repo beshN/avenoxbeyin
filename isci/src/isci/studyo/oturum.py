@@ -324,11 +324,15 @@ class OturumYoneticisi:
         with self._kilit:
             meta = self._meta_oku(o.kimlik)
             if o.is_.get("tur") == "kod" and not meta.get("ust"):
-                try:
-                    meta.setdefault("anlikler", []).append(
-                        {"zaman": _simdi(), "anlik": anlik_mod.al(o.is_["klasor"])})
-                except Exception:
-                    pass
+                anlikler = meta.setdefault("anlikler", [])
+                ilk = anlikler[0].get("anlik") if anlikler and isinstance(anlikler[0], dict) else None
+                # Gitsiz (kopya) anlık oturum boyu tektir: dosyalar ilk dokunuşta kopyalanır, ilk hâl korunur.
+                if not (isinstance(ilk, dict) and ilk.get("tur") == "kopya"):
+                    try:
+                        anlikler.append({"zaman": _simdi(), "anlik": anlik_mod.al(o.is_["klasor"],
+                                                                         izlenmeyen_kopya=not anlikler)})
+                    except Exception:
+                        pass
             meta["durum"] = "calisiyor"
             self._meta_yaz(meta)
         s = o.surucu
@@ -528,6 +532,8 @@ class OturumYoneticisi:
         tur = olay.get("tur")
         if tur in ("arac", "onay_iste"):
             olay = self._yollari_duzelt(o, olay)
+            if olay.get("ad") in ("yaz", "duzenle") and (tur == "onay_iste" or olay.get("durum") == "basladi"):
+                self._yazmadan_once_kopyala(o, olay)  # onay kapısı izin vermeden önce
         if tur == "hata":
             o.hata_goruldu = True
         if tur == "metin_parca":
@@ -585,6 +591,27 @@ class OturumYoneticisi:
         if disari:
             olay["klasor_disi"] = disari
         return olay
+
+    def _yazmadan_once_kopyala(self, o: _Oturum, olay: dict) -> None:
+        """Gitsiz kod işinde dosyanın tur öncesi hâlini oturumun (ilk) kopya anlığına alır; Değişiklikler ve
+        Geri al bunu kullanır. Git deposunda anlık zaten commit'tir: bir şey yapılmaz."""
+        if o.is_.get("tur") != "kod":
+            return
+        try:
+            anlikler = self._meta_oku(o.kimlik).get("anlikler") or []
+        except HataYanit:
+            return
+        a = anlikler[0].get("anlik") if anlikler and isinstance(anlikler[0], dict) else None
+        if not isinstance(a, dict) or a.get("tur") != "kopya":
+            return
+        yollar = list(olay.get("dosyalar") or [])
+        if olay.get("tur") == "onay_iste":
+            yollar += [self._is_yolu(o, y)[0] for y in _onay_yollari(olay)]
+        for yol in dict.fromkeys(y for y in yollar if isinstance(y, str) and y):
+            try:
+                anlik_mod.kopyala(a, yol)
+            except Exception:
+                pass  # klasör dışı ya da okunamayan yol
 
     def _tur_bitti(self, o: _Oturum, olay: dict) -> None:
         with self._kilit:

@@ -167,7 +167,7 @@ class OturumKancaTesti(unittest.TestCase):
         alt = o2.yonetici.ac(o2.is_["kimlik"], "claude", ust=ust["kimlik"])
         cagrilar = []
         eski = oturum_mod.anlik_mod.al
-        oturum_mod.anlik_mod.al = lambda k: cagrilar.append(k) or {}
+        oturum_mod.anlik_mod.al = lambda k, **kw: cagrilar.append(k) or {}
         self.addCleanup(setattr, oturum_mod.anlik_mod, "al", eski)
         o2.yonetici.gonder(alt["kimlik"], "merhaba")
         self.assertEqual(cagrilar, [])
