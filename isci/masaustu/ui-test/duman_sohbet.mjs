@@ -56,11 +56,14 @@ try {
   await sayfa.goto(adres);
 
   await sayfa.waitForSelector("#sol .sol-is", { timeout: 5000 });
-  await sayfa.locator("#sol .sol-is").first().click();
+  await sayfa.locator('#sol .sol-is[data-tur="uretim"]').click(); // Kanal İşleri: 3 model izinli
   await sayfa.waitForSelector(".sohbet-ust", { timeout: 5000 });
+  kontrol("sohbet başlığında iş simgesi, adı ve ⋯ menüsü", await sayfa.locator(".sohbet-ust .tur-glyph.uretim").isVisible()
+    && /Kanal İşleri/.test(await sayfa.locator(".sohbet-baslik").textContent()) && await sayfa.locator("#sohbet-cok").isVisible());
+  kontrol('eski "Sohbetler" listesi düğmesi ve ayrı başlık satırı yok', (await sayfa.locator(".sohbet-liste-sarmal").count()) === 0 && !(await sayfa.locator("#ust").isVisible()));
   kontrol("sohbet ekranı açılır, oturum yokken boş durum", await sayfa.locator(".sohbet-govde .bos-durum").isVisible());
 
-  await sayfa.click(".sohbet-ust .dugme.birincil");
+  await sayfa.click("#yeni-sohbet");
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
   const oturum = await sayfa.locator(".sohbet").getAttribute("data-oturum");
   kontrol("yeni sohbet açılır, giriş etkin", !!oturum);
@@ -98,12 +101,20 @@ try {
   await sayfa.waitForSelector(".sirada-rozet", { timeout: 3000 });
   kontrol('ikinci mesaj "sırada" rozetiyle görünür', true);
 
+  // onay beklerken Konular "Sizi bekleyenler" grubunda, yan menüde iş satırında amber işaret
+  await sayfa.waitForSelector('#sag .konu-grup[data-grup="bekleyen"] .konu-satir', { timeout: 3000 });
+  kontrol("onay bekleyen oturum Konular'da Sizi bekleyenler grubunda", (await sayfa.locator('#sag .konu-grup[data-grup="bekleyen"] .chip').textContent()) === "1"
+    && /Onayınızı bekliyor/.test(await sayfa.locator('#sag .konu-ozet.bekleyen').textContent()));
+  kontrol("yan menüde iş satırında bekleme işareti", (await sayfa.locator("#sol .sol-is .yan-isaret.bekliyor").count()) === 1);
+
   kontrol("araç satırı görünür", (await sayfa.locator(".ak-arac").count()) >= 1);
   kontrol("onay kartında 3 düğme", (await sayfa.locator(".ak-onay [data-karar]").count()) === 3);
   const ayrinti = await sayfa.locator(".ak-onay .onay-ayrinti").first().textContent().catch(() => "");
   kontrol("onay kartı neyin onaylandığını gösterir (yol + içerik)", /\/merhaba\.txt/.test(ayrinti) && /Merhaba dünya/.test(ayrinti), ayrinti);
   await sayfa.click('.ak-onay [data-karar="izin"]');
   await sayfa.waitForSelector(".ak-onay.cevaplandi", { timeout: 3000 });
+  await sayfa.waitForSelector('#sag .konu-grup[data-grup="bekleyen"]', { state: "detached", timeout: 3000 });
+  kontrol("onay verilince Sizi bekleyenler grubu kalkar", true);
   kontrol("onay sonrası düğmeler kilitli", (await sayfa.locator(".ak-onay [data-karar]:not([disabled])").count()) === 0);
   kontrol("seçilen karar yazılır", (await sayfa.locator(".ak-onay .onay-sonuc").textContent()) === "İzin verildi");
 
@@ -117,6 +128,10 @@ try {
   kontrol("tur ayraçları (iki tur)", true);
   kontrol('"sırada" rozeti tur başlayınca kalkar', (await sayfa.locator(".sirada-rozet").count()) === 0);
   kontrol("tur bitince Durdur gizlenir", await sayfa.locator(".durdur").isHidden());
+  // araç dosya yazınca sağ panel Değişiklikler'e geçmişti; Konular'a dön
+  await sayfa.click('#sag .sag-sekme-seridi [data-sekme="konular"]');
+  await sayfa.waitForSelector('#sag .konu-grup[data-grup="bitti"]', { timeout: 5000 });
+  kontrol("tur bitince oturum Bitti grubuna geçer", (await sayfa.locator('#sag .konu-grup[data-grup="bitti"] .chip').textContent()) >= "1");
   const ayrac = await sayfa.locator(".tur-ayraci-metin").first().textContent();
   kontrol("ayraçta durum ve kullanım", /Tamam/.test(ayrac) && /1\.840 girdi/.test(ayrac), ayrac);
 
@@ -169,12 +184,13 @@ try {
   kontrol("uyarı yalnız bir kez", (await sayfa.locator('[data-uyari="otonom"]').count()) === 1);
 
   // geçmiş yeniden çizilir: yeni sohbet aç, sonra eskisini listeden aç
-  await sayfa.click(".sohbet-ust .dugme.birincil");
+  await sayfa.click("#yeni-sohbet");
   await sayfa.waitForFunction((o) => document.querySelector(".sohbet")?.dataset.oturum !== o, oturum, { timeout: 3000 });
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
   kontrol("yeni sohbet boş başlar", (await sayfa.locator(".akis .ak-oge").count()) === 0);
-  await sayfa.click(".sohbet-ust .sohbet-liste-sarmal > .dugme");
-  await sayfa.click(`.sohbet-liste [data-oturum="${oturum}"]`);
+  const eskiSatir = sayfa.locator(`#sag .konu-satir[data-oturum="${oturum}"]`);
+  if (!(await eskiSatir.count())) await sayfa.click('#sag .konu-grup-baslik[data-grup="bitti"]');
+  await eskiSatir.click();
   await sayfa.waitForFunction((o) => document.querySelector(".sohbet")?.dataset.oturum === o && document.querySelectorAll(".tur-ayraci").length >= 2, oturum, { timeout: 5000 });
   const gecmis = await sayfa.evaluate(() => ({
     kullanici: [...document.querySelectorAll(".kullanici-metin")].map((e) => e.textContent),

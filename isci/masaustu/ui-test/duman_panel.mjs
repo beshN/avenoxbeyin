@@ -47,7 +47,8 @@ try {
   kontrol("mevcut işler varken ilk açılış penceresi çıkmaz", (await sayfa.locator("#ilk-acilis").count()) === 0);
 
   // ---- 1. sihirbazla üretim işi
-  await sayfa.click("#sol .sol-yeni-is");
+  await sayfa.click("#yeni-is-ok");
+  await sayfa.click('.acilir-menu .menu-oge:has-text("Üretim alanı")');
   await sayfa.waitForSelector("#is-sihirbaz", { timeout: 5000 });
   kontrol("sihirbaz açılır, üretim varsayılan, Codex ağ kutusu görünür",
     await sayfa.locator("#sih-codex-ag").isVisible() && !(await sayfa.locator("#sih-test").isVisible()));
@@ -58,8 +59,21 @@ try {
   await sayfa.waitForFunction(() => !document.getElementById("is-sihirbaz"), null, { timeout: 5000 });
   await sayfa.waitForSelector('#sol .sol-is[aria-current="true"] .etiket:text("Üretim Çalışma 🎨")', { timeout: 5000 });
   kontrol("üretim işi oluştu ve aktif", true);
-  const uretimSekmeler = await sayfa.locator("#sag .sekmeler button").allTextContents();
-  kontrol("üretim işinde sekmeler: Önizleme, Dosyalar", uretimSekmeler.join("|") === "Önizleme|Dosyalar", uretimSekmeler.join("|"));
+  const uretimSekmeler = await sayfa.locator("#sag .sag-sekme-seridi button").allTextContents();
+  kontrol("üretim işinde sekmeler: Konular, Bağlam, Önizleme, Dosyalar", uretimSekmeler.join("|") === "Konular|Bağlam|Önizleme|Dosyalar", uretimSekmeler.join("|"));
+
+  // Konular: üretim işinde Yapıtlar (ciktilar/ küçük resimleri + Tümünü görüntüle); Bağlam: kural yoksa boş durum
+  await sayfa.waitForSelector("#sag .yapit-kart", { timeout: 5000 });
+  kontrol("üretim işi Konular'da Yapıtlar: 3 dosya kartı + Tümünü görüntüle", (await sayfa.locator("#sag .yapit-kart").count()) === 4
+    && /Tümünü görüntüle/.test(await sayfa.locator("#yapit-hepsi").textContent()));
+  await sayfa.waitForFunction(() => document.querySelectorAll("#sag .yapit-kart img").length >= 2, null, { timeout: 5000 });
+  kontrol("görsel yapıtlar küçük resim olarak çizilir", true);
+  kontrol("yeni üretim işinde konu yok boş durumu", /henüz sohbet yok/.test(await sayfa.locator("#sag .konu-bos").textContent()));
+  await sayfa.click('#sag .sag-sekme-seridi [data-sekme="baglam"]');
+  await sayfa.waitForSelector("#sag .baglam .baglam-kutu .panel-bos", { timeout: 5000 });
+  kontrol("Bağlam: kural dosyası yoksa açık boş durum", /kural yazılmamış/.test(await sayfa.locator("#sag .baglam").textContent()));
+  kontrol("Bağlam: Codex ağ erişimi satırı (üretim)", /Codex ağ erişimi/.test(await sayfa.locator("#sag .baglam").textContent()));
+  await sayfa.click('#sag .sag-sekme-seridi [data-sekme="konular"]');
 
   const isKimlik = await sayfa.evaluate(() => localStorage.getItem("isci.aktifIs"));
   const olayYolla = (olay) => sayfa.evaluate((o) => window.__alici(JSON.stringify({ olay: "oturum.olay", veri: o })), olay);
@@ -74,10 +88,10 @@ try {
   kontrol("Klasörde göster düğmesi var", (await sayfa.locator("#sag .on-arac button", { hasText: "Klasörde göster" }).count()) === 1);
 
   // dosyalar sekmesi: ağaçtan seçince önizlemeye geçer
-  await sayfa.click('#sag .sekmeler button[data-sekme="dosyalar"]');
+  await sayfa.click('#sag .sag-sekme-seridi button[data-sekme="dosyalar"]');
   await sayfa.click('#sag .agac-satir[data-yol="ciktilar"]');
   await sayfa.click('#sag .agac-satir[data-yol="ciktilar/kapak.png"]');
-  await sayfa.waitForSelector('#sag .sekmeler button[data-sekme="onizleme"][aria-selected="true"]', { timeout: 5000 });
+  await sayfa.waitForSelector('#sag .sag-sekme-seridi button[data-sekme="onizleme"][aria-selected="true"]', { timeout: 5000 });
   await sayfa.waitForSelector("#sag img.on-gorsel", { timeout: 5000 });
   kontrol("Dosyalar'da görsel seçilince Önizleme'ye geçer", true);
   await olayYolla({ oturum: "o-deneme", olay: { tur: "arac", kimlik: "g2", ad: "yaz", ozet: "ikinci", durum: "bitti", dosyalar: ["ciktilar/ikinci.png"] } });
@@ -91,13 +105,18 @@ try {
   await sayfa.waitForTimeout(300);
   kontrol("klasör dışı yol galeriye eklenmez", (await sayfa.locator("#sag .galeri .not").textContent()) === "1/2",
     await sayfa.locator("#sag .galeri .not").textContent());
+  await sayfa.click('#sag .sag-sekme-seridi [data-sekme="konular"]');
+  await sayfa.click('#sag .yapit-kart[data-yol="ciktilar/afis.png"]');
+  await sayfa.waitForSelector('#sag .sag-sekme-seridi [data-sekme="onizleme"][aria-selected="true"]', { timeout: 5000 });
+  kontrol("Yapıt kartı dosyayı Önizleme'de açar", (await sayfa.locator("#sag .galeri-ad").textContent()) === "afis.png");
   await sayfa.screenshot({ path: path.join(cikti, "panel-uretim.png") });
 
   // ---- 2. kod işi: sihirbaz, Beyin elle komutu, Değişiklikler, Geri al
-  await sayfa.click("#sol .sol-yeni-is");
+  await sayfa.click("#yeni-is-ok");
+  await sayfa.click('.acilir-menu .menu-oge:has-text("Kod projesi")');
   await sayfa.waitForSelector("#is-sihirbaz", { timeout: 5000 });
+  kontrol("Yeni iş › Kod projesi sihirbazı kod türü seçili açar", await sayfa.locator('#sih-tur button[data-deger="kod"][aria-pressed="true"]').count() === 1);
   await sayfa.fill("#sih-ad", "Kod Denemesi");
-  await sayfa.click('#sih-tur button[data-deger="kod"]');
   kontrol("kod türünde test/izinli komut alanları görünür, Codex ağ gizli",
     await sayfa.locator("#sih-test").isVisible() && await sayfa.locator("#sih-komutlar").isVisible() && !(await sayfa.locator("#sih-codex-ag").isVisible()));
   await sayfa.click("#is-sihirbaz .klasor-secici button");
@@ -109,8 +128,8 @@ try {
   kontrol("Beyin bağlanamazsa komut kopyalanabilir kutuda gösterilir", /beyin\.py bagla --ad "Kod Denemesi"/.test(await sayfa.locator("#sih-komut").textContent()));
   await sayfa.click("#sih-tamam");
   await sayfa.waitForFunction(() => !document.getElementById("is-sihirbaz"));
-  const kodSekmeler = await sayfa.locator("#sag .sekmeler button").allTextContents();
-  kontrol("kod işinde sekmeler: Değişiklikler, Terminal, Dosyalar", kodSekmeler.map((t) => t.replace(/\d+$/, "")).join("|") === "Değişiklikler|Terminal|Dosyalar", kodSekmeler.join("|"));
+  const kodSekmeler = await sayfa.locator("#sag .sag-sekme-seridi button").allTextContents();
+  kontrol("kod işinde sekmeler: Konular, Bağlam, Değişiklikler, Terminal, Dosyalar", kodSekmeler.map((t) => t.replace(/\d+$/, "")).join("|") === "Konular|Bağlam|Değişiklikler|Terminal|Dosyalar", kodSekmeler.join("|"));
 
   const kodIs = await sayfa.evaluate(() => localStorage.getItem("isci.aktifIs"));
   const oturum = await sayfa.evaluate(async (is) => {
@@ -121,7 +140,7 @@ try {
   }, kodIs);
   await sayfa.waitForSelector("#sag .degisiklik .fark", { timeout: 8000 });
   kontrol("araç bitince Değişiklikler'e geçer, diff satırı görünür",
-    (await sayfa.locator('#sag .sekmeler button[aria-selected="true"]').textContent()).startsWith("Değişiklikler") &&
+    (await sayfa.locator('#sag .sag-sekme-seridi button[aria-selected="true"]').textContent()).startsWith("Değişiklikler") &&
     /Merhaba dünya/.test(await sayfa.locator("#sag .degisiklik .fark").textContent()));
   kontrol("eklenen satır .ekle sınıfıyla renklenir", (await sayfa.locator("#sag .degisiklik .fark .ekle").count()) >= 1);
   await sayfa.click("#sag .degisiklik .dugme.tehlike");
@@ -132,15 +151,15 @@ try {
   kontrol("onaydan sonra değişiklik listeden kalkar (degisiklik.geri_al)", true);
 
   // sohbetten gelen isci:degisiklik-ac kancası
-  await sayfa.click('#sag .sekmeler button[data-sekme="terminal"]');
+  await sayfa.click('#sag .sag-sekme-seridi button[data-sekme="terminal"]');
   await sayfa.evaluate(() => window.dispatchEvent(new CustomEvent("isci:degisiklik-ac", { detail: { yol: "merhaba.txt" } })));
-  kontrol("isci:degisiklik-ac Değişiklikler sekmesini açar", await sayfa.evaluate(() => document.querySelector('#sag .sekmeler button[aria-selected="true"]').dataset.sekme === "degisiklik"));
+  kontrol("isci:degisiklik-ac Değişiklikler sekmesini açar", await sayfa.evaluate(() => document.querySelector('#sag .sag-sekme-seridi button[aria-selected="true"]').dataset.sekme === "degisiklik"));
   // (önceki Geri al ile liste boştu; kanca sekmeyi açar, yeni değişiklik gelince odak uygulanır)
   // terminal
   await olayYolla({ oturum, olay: { tur: "arac", kimlik: "k1", ad: "komut", ozet: "npm test", durum: "bitti", cikti: "3 passed", dosyalar: [] } });
-  await sayfa.click('#sag .sekmeler button[data-sekme="terminal"]');
+  await sayfa.click('#sag .sag-sekme-seridi button[data-sekme="terminal"]');
   kontrol("Terminal komut çıktısını gösterir", /npm test/.test(await sayfa.locator("#sag .terminal .komut-satir").first().textContent()) && /3 passed/.test(await sayfa.locator("#sag .komut-cikti").first().textContent()));
-  await sayfa.click('#sag .sekmeler button[data-sekme="dosyalar"]');
+  await sayfa.click('#sag .sag-sekme-seridi button[data-sekme="dosyalar"]');
   await sayfa.click('#sag .agac-satir[data-yol="README.md"]');
   await sayfa.waitForSelector("#sag .dosya-gor .md", { timeout: 5000 });
   kontrol("Dosyalar: markdown görüntüleyicide açılır", true);

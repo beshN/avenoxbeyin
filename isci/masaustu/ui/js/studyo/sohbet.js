@@ -2,7 +2,11 @@
 // Geçmiş oturum.olaylar ile çizilir, sonra oturum.olay dinlenir.
 import { h, bosalt, ikon, hataTost, ISCILER } from "../temel.js";
 import { istek, dinle } from "../servis.js";
-import { durum, durumDegistir, aktifIsAl, kabukAbone } from "./kabuk.js";
+import { durum, durumDegistir, aktifIsAl, kabukAbone, yeniSohbet } from "./kabuk.js";
+import { turGlyph, isMenusu } from "./yan.js";
+import { oturumAbone, oturumAl, baslikMetni } from "./oturumlar.js";
+import { menuAc } from "./menu.js";
+import { simge } from "./simgeler.js";
 import { kullaniciMesaji, modelMetni, aracSatiri, onayKarti, hataSatiri, siradaRozeti, turAyraci } from "./kartlar.js";
 
 const OTONOM_UYARI = "isci.otonomUyari";
@@ -31,6 +35,8 @@ async function fazlayiKapat() {
   }
 }
 dinle("servis.coktu", () => { acikSira = []; }); // servis yeniden başlar: hiçbir oturum açık değil
+// Yeni sohbeti kabuk (yan menü, Konular) açar; açık-oturum sınırına buradan dahil edilir.
+window.addEventListener("isci:oturum-acildi", (e) => { if (e.detail?.oturum) oturumKullanildi(e.detail.oturum, e.detail.is); });
 
 function degisiklikAc(yol) {
   durumDegistir({ sagPanelAcik: true, sagSekme: "degisiklikler", sagDosya: yol });
@@ -269,7 +275,7 @@ export function sohbetAc(oturum) {
   return kok;
 }
 
-// ---- Sohbetler ekranı (sol menü): başlık çubuğu + sohbet gövdesi
+// ---- Sohbet ekranı (orta alan): iş başlığı + sohbet gövdesi. Oturum listesi sağ paneldeki Konular sekmesindedir.
 let temizle = null;
 
 export const sohbetEkrani = {
@@ -282,38 +288,28 @@ export const sohbetEkrani = {
         h("a.dugme.birincil", { href: "#yeni-is" }, ikon("yeni"), "Yeni iş")));
       return;
     }
-    const baslik = h("h2.sohbet-baslik", "Yeni sohbet");
-    const liste = h("ul.sohbet-liste", { hidden: true });
-    const listeDugme = h("button.dugme.kucuk", { type: "button", "aria-haspopup": "true", "aria-expanded": "false",
-      on: { click: () => { liste.hidden ? listeAc() : listeKapat(); } } }, ikon("mesaj"), "Sohbetler");
-    const yeni = h("button.dugme.kucuk.birincil", { type: "button", on: { click: yeniSohbet } }, ikon("yeni"), "Yeni sohbet");
+    const is = aktifIsAl();
+    const isAd = h("span.sohbet-is-ad", is?.ad || "");
+    const oturumAd = h("span.sohbet-oturum-ad");
+    const baslik = h("h2.sohbet-baslik", isAd, oturumAd);
+    const palet = h("button.dugme.sade.kucuk.ust-ikon", { type: "button", title: "Ajan çalıştır", "aria-label": "Ajan çalıştır",
+      on: { click: () => window.isciPalet?.() } }, ikon("oynat"));
+    const cok = h("button#sohbet-cok.dugme.sade.kucuk.ust-ikon", { type: "button", title: "Daha fazla", "aria-label": "İş menüsü", "aria-haspopup": "menu",
+      on: { click: () => menuAc(cok, [
+        ...(is ? isMenusu(is).slice(0, 3) : []), // Sabitle, Klasörü aç, Bağlamı göster (Kaldır yan menüde)
+        "ayrac",
+        { ad: durum.sagPanelAcik ? "Sağ paneli gizle" : "Sağ paneli göster", ikon: simge("sagPanel"), tikla: () => durumDegistir({ sagPanelAcik: !durum.sagPanelAcik }) },
+      ], { etiket: "İş menüsü" }) } }, simge("cok", { kalinlik: "2.6" }));
+    const ust = h("header.sohbet-ust", turGlyph(is?.tur), baslik, h("div.bosluk"), palet, cok);
     const govde = h("div.sohbet-govde");
-    const ust = h("div.sohbet-ust", baslik, h("div.bosluk"), h("div.sohbet-liste-sarmal", listeDugme, liste), yeni);
     bosalt(kok, h("div.sohbet-ekran", ust, govde));
     let aktifSohbet = null;
 
-    const listeKapat = () => { liste.hidden = true; listeDugme.setAttribute("aria-expanded", "false"); };
-    async function listeYenile() {
-      const l = await istek("oturum.liste", { is: durum.aktifIs }).catch(() => []);
-      const secili = l.find((o) => o.kimlik === durum.aktifOturum);
-      baslik.textContent = secili?.baslik || "Yeni sohbet";
-      bosalt(liste, l.length ? l.map((o) => h("li", h("button.oturum-satir", { type: "button", dataset: { oturum: o.kimlik },
-        "aria-current": o.kimlik === durum.aktifOturum ? "true" : null,
-        on: { click: () => { listeKapat(); durumDegistir({ aktifOturum: o.kimlik }); } } },
-      h(`i.kota-nokta.${o.model}`), h("span.etiket", o.baslik || "Yeni sohbet"),
-      o.durum === "yarida" ? h("span.rozet.uyari", "yarıda") : null)))
-        : h("li.sol-bos", "Bu işte henüz sohbet yok."));
-    }
-    async function listeAc() { await listeYenile(); liste.hidden = false; listeDugme.setAttribute("aria-expanded", "true"); }
-    async function yeniSohbet() {
-      yeni.disabled = true;
-      try {
-        const is = aktifIsAl();
-        const o = await istek("oturum.ac", { is: durum.aktifIs, model: is?.varsayilan_model || "claude", mod: "onayli" });
-        oturumKullanildi(o.kimlik, durum.aktifIs);
-        durumDegistir({ aktifOturum: o.kimlik });
-      } catch (e) { hataTost(e, "Sohbet açılamadı"); } finally { yeni.disabled = false; }
-    }
+    const baslikGuncelle = () => {
+      const o = durum.aktifOturum ? oturumAl(durum.aktifOturum) : null;
+      oturumAd.textContent = o ? baslikMetni(o) : "";
+      oturumAd.hidden = !o;
+    };
 
     let gosterilen = undefined;
     const govdeCiz = () => {
@@ -323,19 +319,17 @@ export const sohbetEkrani = {
       aktifSohbet = null;
       if (!durum.aktifOturum) {
         bosalt(govde, h("div.bos-durum.orta", h("h3", "Sohbet seçilmedi"),
-          h("p", "Yeni bir sohbet başlatın ya da Sohbetler listesinden birini açın."),
-          h("button.dugme.birincil", { type: "button", on: { click: yeniSohbet } }, ikon("yeni"), "Yeni sohbet")));
+          h("p", "Yeni bir sohbet başlatın ya da sağ panelde Konular'dan birini açın."),
+          h("button.dugme.birincil", { type: "button", on: { click: () => yeniSohbet() } }, ikon("yeni"), "Yeni sohbet")));
       } else {
         aktifSohbet = sohbetAc(durum.aktifOturum);
         bosalt(govde, aktifSohbet);
       }
-      listeYenile();
+      baslikGuncelle();
     };
     const ab = kabukAbone(govdeCiz);
-    kok.addEventListener("sohbet-guncel", listeYenile);
-    const disTik = (e) => { if (!liste.hidden && !e.target.closest?.(".sohbet-liste-sarmal")) listeKapat(); };
-    document.addEventListener("click", disTik);
-    temizle = () => { ab(); aktifSohbet?.birak?.(); document.removeEventListener("click", disTik); temizle = null; };
+    const ab2 = oturumAbone(baslikGuncelle);
+    temizle = () => { ab(); ab2(); aktifSohbet?.birak?.(); temizle = null; };
     govdeCiz();
   },
   birak() { temizle?.(); },

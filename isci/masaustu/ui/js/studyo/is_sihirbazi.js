@@ -12,7 +12,7 @@ function alan(etiket, girdi, not) {
   return h("div.alan", h("label", etiket), girdi, not ? h("div.not", not) : null);
 }
 
-export async function isSihirbazi() {
+export async function isSihirbazi({ tur: baslangicTur = "uretim" } = {}) {
   let ortamBilgi = null;
   try { ortamBilgi = await istek("ortam.oku"); } catch { /* servis yoksa tüm modeller açık görünür */ }
   const kurulu = (m) => ortamBilgi?.modeller?.[m]?.kurulu !== false;
@@ -20,7 +20,7 @@ export async function isSihirbazi() {
 
   return new Promise((coz) => {
     let sonuc = null;
-    let tur = "uretim";
+    let tur = baslangicTur === "kod" ? "kod" : "uretim";
     let klasorElle = false;
 
     const ad = h("input.girdi", { type: "text", id: "sih-ad", placeholder: "Kanal videoları", maxlength: "80", "aria-label": "İşin adı" });

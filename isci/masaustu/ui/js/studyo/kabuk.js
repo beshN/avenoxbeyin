@@ -1,12 +1,15 @@
-// Stüdyo kabuğu: üst bar, sol menü, orta alan, sağ panel. Durum: { aktifIs, aktifOturum, sagPanelAcik }.
+// Stüdyo kabuğu: üst bar, sol menü, orta alan, sağ panel. Durum: { aktifIs, aktifOturum, sagPanelAcik, solAcik }.
 import { h, bosalt, ikon, tost, hataTost, kisayolMetni } from "../temel.js";
 import { istek, dinle } from "../servis.js";
-import { kotaGostergesi } from "./kota.js";
+import { simge } from "./simgeler.js";
+import { yanKur } from "./yan.js";
+import { oturumlariBagla, oturumlariYenile } from "./oturumlar.js";
 import { sohbetEkrani } from "./sohbet.js";
 
 const GENISLIK_ANAHTAR = "isci.sagGenislik";
 const ACIK_ANAHTAR = "isci.sagAcik";
 const IS_ANAHTAR = "isci.aktifIs";
+const SOL_ANAHTAR = "isci.solAcik";
 const ENAZ = 280, ENCOK = 900, VARSAYILAN = 420;
 
 const saklanan = (a) => { try { return localStorage.getItem(a); } catch { return null; } };
@@ -16,12 +19,14 @@ export const durum = {
   aktifIs: saklanan(IS_ANAHTAR) || null,
   aktifOturum: null,
   sagPanelAcik: saklanan(ACIK_ANAHTAR) !== "0",
+  solAcik: saklanan(SOL_ANAHTAR) !== "0",
   isler: [],
 };
 const aboneler = new Set();
 export function durumDegistir(kismi) {
   Object.assign(durum, kismi);
   if ("aktifIs" in kismi) sakla(IS_ANAHTAR, durum.aktifIs || "");
+  if ("solAcik" in kismi) sakla(SOL_ANAHTAR, durum.solAcik ? 1 : 0);
   if ("sagPanelAcik" in kismi) sakla(ACIK_ANAHTAR, durum.sagPanelAcik ? 1 : 0);
   for (const fn of [...aboneler]) fn(durum);
 }
@@ -39,16 +44,35 @@ export async function islerYenile() {
 // ---- yerleşim
 export const yuvalar = { ustBar: null, sol: null, orta: null, sag: null };
 
+/** Etkin işte yeni sohbet açar ve sohbet ekranına geçer. */
+export async function yeniSohbet() {
+  const is = aktifIsAl();
+  if (!is) return null;
+  try {
+    const o = await istek("oturum.ac", { is: is.kimlik, model: is.varsayilan_model || "claude", mod: "onayli" });
+    await oturumlariYenile([is.kimlik]);
+    durumDegistir({ aktifOturum: o.kimlik });
+    sohbeteGit();
+    return o;
+  } catch (e) { hataTost(e, "Sohbet açılamadı"); return null; }
+}
+
+/** Sohbet ekranında değilsek oraya geçer (zaten oradaysak yeniden çizmez). */
+export function sohbeteGit() {
+  if (!/^#(sohbet)?$/.test(location.hash)) window.isciGit?.("sohbet");
+}
+
 export function kabukKur(kok, { ekranlar = [] } = {}) {
-  const isSecici = h("select#is-secici", { "aria-label": "Aktif iş", on: { change: (e) => isSec(e.target.value) } });
-  const sagDugme = h("button#sag-dugme.dugme.sade.kucuk", { title: "Sağ paneli aç/kapat", "aria-label": "Sağ paneli aç/kapat",
-    on: { click: () => durumDegistir({ sagPanelAcik: !durum.sagPanelAcik }) } }, ikon("goz"));
+  const sagDugme = h("button#sag-dugme.dugme.sade.kucuk.ust-ikon", { title: "Sağ paneli aç/kapat", "aria-label": "Sağ paneli aç/kapat",
+    on: { click: () => durumDegistir({ sagPanelAcik: !durum.sagPanelAcik }) } }, simge("sagPanel"));
+  const solAc = h("button#sol-ac.dugme.sade.kucuk.ust-ikon", { title: "Yan menüyü aç", "aria-label": "Yan menüyü aç",
+    on: { click: () => durumDegistir({ solAcik: true }) } }, simge("kenar"));
   const ustBar = h("header#ust-bar",
     h("div.marka",
       h("span.marka-isaret", { "aria-hidden": "true" }, h("i.s-claude"), h("i.s-codex"), h("i.s-agy")),
       h("span.marka-ad", "İşçi"), h("span#marka-surum.marka-surum")),
-    isSecici, h("div.bosluk"), kotaGostergesi(),
-    h("button#ayarlar-dugme.dugme.sade.kucuk", { title: "Ayarlar", "aria-label": "Ayarlar", on: { click: () => window.isciGit?.("ayarlar") } }, ikon("ayar")),
+    solAc, h("div.bosluk"),
+    h("button#ayarlar-dugme.dugme.sade.kucuk.ust-ikon", { title: "Ayarlar", "aria-label": "Ayarlar", on: { click: () => window.isciGit?.("ayarlar") } }, ikon("ayar")),
     sagDugme);
 
   const sol = h("nav#sol", { "aria-label": "Ana gezinme" });
@@ -56,7 +80,7 @@ export function kabukKur(kok, { ekranlar = [] } = {}) {
     h("header#ust.ust", h("h1#ust-baslik.ust-baslik", "İşçi"), h("div#ust-ara.ust-ara")),
     h("main#icerik.icerik", { tabindex: "-1" }));
   const ayirac = h("div#sag-ayirac", { role: "separator", "aria-orientation": "vertical", "aria-label": "Sağ panel genişliği", tabindex: "0" });
-  const sag = h("aside#sag", { "aria-label": "Önizleme paneli" });
+  const sag = h("aside#sag", { "aria-label": "Konular ve önizleme paneli" });
   kok.replaceChildren(ustBar, h("div.govde", sol, orta, ayirac, sag));
   Object.assign(yuvalar, { ustBar, sol, orta, sag });
 
@@ -65,7 +89,9 @@ export function kabukKur(kok, { ekranlar = [] } = {}) {
   const sagUygula = () => {
     kok.style.setProperty("--sag-genislik", genislik + "px");
     kok.classList.toggle("sag-kapali", !durum.sagPanelAcik);
+    kok.classList.toggle("sol-kapali", !durum.solAcik);
     sagDugme.setAttribute("aria-pressed", String(durum.sagPanelAcik));
+    solAc.hidden = durum.solAcik;
   };
   ayirac.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -86,50 +112,13 @@ export function kabukKur(kok, { ekranlar = [] } = {}) {
     sagUygula();
   });
 
-  const ciz = () => {
-    bosalt(isSecici, durum.isler.length
-      ? durum.isler.map((i) => h("option", { value: i.kimlik, selected: i.kimlik === durum.aktifIs }, i.ad))
-      : h("option", { value: "" }, "İş yok"));
-    isSecici.disabled = !durum.isler.length;
-    solCiz(sol, ekranlar);
-    sagUygula();
-  };
-  kabukAbone(ciz);
-  ciz();
+  oturumlariBagla(() => durum.isler.map((i) => i.kimlik));
+  yanKur(sol, ekranlar);
+  kabukAbone(sagUygula);
+  sagUygula();
   dinle("servis.hazir", () => islerYenile());
   islerYenile();
   return { sol, orta, sag };
-}
-
-function isSec(kimlik) {
-  durumDegistir({ aktifIs: kimlik || null, aktifOturum: null });
-  if (/^#(sohbet|dosyalar)?$/.test(location.hash)) window.isciGit?.(location.hash.slice(1) || "sohbet");
-}
-
-function solCiz(sol, ekranlar) {
-  const menu = (ad) => {
-    const e = ekranlar.find((x) => x.ad === ad);
-    const i = ekranlar.indexOf(e);
-    return e ? h("li", h("a", { href: "#" + e.ad, dataset: { ekran: e.ad } }, ikon(e.ikon), h("span.etiket", e.menu || e.baslik),
-      h("span.sayac", { hidden: true }), h("span.kisa", kisayolMetni(i + 1)))) : null;
-  };
-  bosalt(sol,
-    h("div.sol-bolum",
-      h("div.sol-baslik", h("span", "İŞLER"),
-        h("button.dugme.sade.kucuk.sol-yeni", { title: "Yeni iş", "aria-label": "Yeni iş", on: { click: () => window.isciGit?.("yeni-is") } }, ikon("yeni"))),
-      h("ul#sol-isler.sol-isler", durum.isler.map((i) =>
-        h("li", h("a.sol-is", { href: "#sohbet", "aria-current": i.kimlik === durum.aktifIs ? "true" : null, title: i.klasor,
-          on: { click: (e) => { e.preventDefault(); durumDegistir({ aktifIs: i.kimlik, aktifOturum: null }); window.isciGit?.("sohbet"); } } },
-        ikon(i.tur === "uretim" ? "klasor" : "terminal"), h("span.etiket", i.ad))))),
-      !durum.isler.length ? h("div.sol-bos", "Henüz iş yok.") : null,
-      h("a.sol-yeni-is", { href: "#yeni-is" }, ikon("yeni"), "Yeni iş")),
-    h("div.sol-bolum",
-      h("div.sol-baslik", h("span", "BU İŞTE")),
-      h("ul.gezinme", menu("sohbet"), menu("dosyalar"))),
-    h("div.sol-bolum",
-      h("div.sol-baslik", h("span", "GENEL")),
-      h("ul#gezinme.gezinme", menu("isler"), menu("ajanlar"), menu("entegrasyon"), menu("ayarlar"))),
-    h("div#kenar-alt.kenar-alt"));
 }
 
 // ---- Task 13/14 gelene dek yer tutucu ekranlar: gerçek servis verisiyle çalışır.

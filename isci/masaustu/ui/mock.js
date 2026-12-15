@@ -405,6 +405,36 @@ const sahteServis = (() => {
     degisiklikler.set(o.kimlik, liste);
   }
 
+  // Deneme verisi: geçmiş sohbetler (Konular grupları ve Son kullanılanlar için).
+  (function tohum() {
+    const ekle = (is, model, baslik, durum, once, ozet, bitti = true) => {
+      const o = { kimlik: "o-" + rastgele(), is, model, mod: "onayli", baslik, olusturma: iso(T0 - once), durum, model_oturumu: "mu-" + rastgele(),
+        olaylar: [], kuyruk: [], turde: false, zamanlayicilar: [], bekleyenOnay: null };
+      if (ozet) {
+        o.olaylar.push({ zaman: iso(T0 - once), tur: "kullanici", metin: baslik }, { zaman: iso(T0 - once + 30), tur: "metin", metin: ozet, asama: "yanit" });
+        if (bitti) o.olaylar.push({ zaman: iso(T0 - once + 31), tur: "tur_bitti", durum: "tamam" });
+      }
+      oturumlar.set(o.kimlik, o);
+    };
+    ekle("is-5e6f7a8b", "codex", "KDV hesabını Decimal ile düzelt", "bitti", 7200, "kdv_hesapla artık Decimal kullanıyor; kuruş yuvarlaması testlerle doğrulandı.");
+    ekle("is-5e6f7a8b", "claude", "Fatura PDF dışa aktarımı", "yarida", 1200, "PDF şablonunu hazırladım; yazı tipi gömme adımına geçiyordum.", false);
+    ekle("is-5e6f7a8b", "codex", "Test kapsamını artır", "bos", 90000, "");
+    ekle("is-5e6f7a8b", "claude", "Vergi oranı tablosunu yapılandırmaya taşı", "bitti", 259200, "Oranlar vergi.toml dosyasına taşındı, eski sabitler kaldırıldı.");
+    ekle("is-1a2b3c4d", "claude", "Kapak görseli denemeleri", "bitti", 18000, "Üç farklı kapak üretildi; seçtiğiniz ilkini ciktilar klasörüne kaydettim.");
+    ekle("is-1a2b3c4d", "agy", "Haftalık video planı", "bitti", 86400, "Pazartesiden cumaya konu başlıkları ve çekim sırası hazır.");
+  })();
+
+  const RENKLER = { "kapak.png": "#c2437a", "afis.png": "#3462d1" };
+  const gorselSvg = (ad) => {
+    const r = RENKLER[ad] || "#0d7f69";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${r}"/><stop offset="1" stop-color="#1f1e1c"/></linearGradient></defs><rect width="320" height="240" fill="url(#g)"/><circle cx="230" cy="70" r="34" fill="#fff" fill-opacity=".22"/><path d="M0 190 90 120 160 170 230 110 320 190V240H0z" fill="#fff" fill-opacity=".16"/></svg>`;
+    return btoa(svg);
+  };
+  const KURALLAR = {
+    "is-5e6f7a8b": "# Fatura API kuralları\n\n- Parasal tutarlar için `Decimal` kullan, `float` kullanma.\n- Her değişiklikten önce `npm test` çalıştır.\n- Genel API yüzeyini onaysız değiştirme.\n- Commit mesajları Türkçe ve emir kipinde olsun.",
+    "is-1a2b3c4d": "# Kanal üretim kuralları\n\n- Ses tonu: samimi, kısa cümleler.\n- Görseller 16:9 ve en az 1920 piksel genişlikte olsun.\n- Yayından önce telif kontrolü notu ekle.",
+  };
+
   const yontemler = {
     "servis.ping": () => ({ tamam: true }),
     "ortam.oku": () => ({
@@ -486,14 +516,24 @@ const sahteServis = (() => {
     },
     "dosya.liste": ({ is, alt }) => {
       const i = isAl(is);
-      if (alt === "ciktilar") return [{ ad: "kapak.png", yol: "ciktilar/kapak.png", klasor: false, boyut: 70, degisme: T0 }];
+      if (alt === "ciktilar") return [{ ad: "kapak.png", yol: "ciktilar/kapak.png", klasor: false, boyut: 70, degisme: T0 },
+        { ad: "afis.png", yol: "ciktilar/afis.png", klasor: false, boyut: 4200, degisme: T0 - 600 },
+        { ad: "tanitim.mp4", yol: "ciktilar/tanitim.mp4", klasor: false, boyut: 8400000, degisme: T0 - 3600 }];
+      if (alt === ".isci/bellek") return i.tur === "uretim" ? [{ ad: "marka-sesi.md", yol: ".isci/bellek/marka-sesi.md", klasor: false, boyut: 120, degisme: T0 }]
+        : [{ ad: "mimari.md", yol: ".isci/bellek/mimari.md", klasor: false, boyut: 240, degisme: T0 }, { ad: "kararlar.md", yol: ".isci/bellek/kararlar.md", klasor: false, boyut: 180, degisme: T0 }];
       if (alt) return [];
       return i.tur === "uretim"
         ? [{ ad: "referanslar", yol: "referanslar", klasor: true, boyut: 0, degisme: T0 }, { ad: "ciktilar", yol: "ciktilar", klasor: true, boyut: 0, degisme: T0 },
           { ad: "notlar", yol: "notlar", klasor: true, boyut: 0, degisme: T0 }]
         : [{ ad: "src", yol: "src", klasor: true, boyut: 0, degisme: T0 }, { ad: "README.md", yol: "README.md", klasor: false, boyut: 812, degisme: T0 }];
     },
-    "dosya.oku": ({ yol }) => {
+    "dosya.oku": ({ is, yol }) => {
+      if (yol === ".isci/Kurallar.md") {
+        if (!KURALLAR[is]) throw new Hata("dosya_yok", "Dosya yok: " + yol);
+        return { tur: "markdown", icerik: KURALLAR[is] };
+      }
+      if (/^\.isci\/bellek\//.test(yol)) return { tur: "markdown", icerik: "# " + yol.split("/").pop().replace(/\.md$/, "") + "\n\nBu işte modellerin bildiği kısa not. Kararlar ve gerekçeleri burada tutulur." };
+      if (yol === "ciktilar/afis.png") return { tur: "gorsel", mime: "image/svg+xml", base64: gorselSvg("afis.png") };
       if (/\.png$/i.test(yol)) return { tur: "gorsel", mime: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" };
       if (/\.(mp4|webm|mov)$/i.test(yol)) return { tur: "video", yol: "/Users/ornek/Kanal İşleri/" + yol };
       if (/\.(mp3|wav|ogg)$/i.test(yol)) return { tur: "ses", yol: "/Users/ornek/Kanal İşleri/" + yol };

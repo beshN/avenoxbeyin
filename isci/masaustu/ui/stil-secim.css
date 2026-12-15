@@ -23,8 +23,6 @@ select::-ms-expand { display: none; }
     box-shadow: none;
   }
 }
-/* Üst bardaki aktif iş seçici: biraz daha belirgin, hap biçimi. */
-#is-secici { height: 30px; min-width: 170px; max-width: 280px; padding-left: 12px; border-radius: 999px; font-weight: 600; background-color: var(--yuzey-2); }
 /* Sohbet alt çubuğundaki model seçici: kompakt. */
 .model-secici { height: 30px; min-width: 140px; font-size: 12.5px; }
 .secim { padding-right: 32px; }

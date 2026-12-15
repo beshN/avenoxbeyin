@@ -9,7 +9,7 @@ import yeni from "./js/yeni.js";
 import entegrasyon from "./js/entegrasyon.js";
 import ayarlar from "./js/ayarlar.js";
 import { kabukKur, kabukAbone, studyoEkranlari, yuvalar } from "./js/studyo/kabuk.js";
-import { sagPaneliBagla } from "./js/studyo/onizleme.js";
+import { sagPaneliBagla } from "./js/studyo/sag_panel.js";
 import { isSihirbazi } from "./js/studyo/is_sihirbazi.js";
 import { ilkAcilis, ilkAcilisGerekli } from "./js/studyo/ilk_acilis.js";
 import { istek } from "./js/servis.js";
@@ -18,9 +18,9 @@ const [sohbet, dosyalar] = studyoEkranlari;
 // Yeni iş: sihirbaz modal olarak açılır; bitince sohbete geçilir.
 const yeniIs = {
   ad: "yeni-is", baslik: "Yeni iş", ikon: "yeni",
-  ciz(kok) {
+  ciz(kok, parametre) {
     bosalt(kok, h("div.bos-durum.orta", h("h3", "Yeni iş"), h("p", "Sihirbaz açılıyor…")));
-    isSihirbazi().then(() => window.isciGit?.("sohbet"));
+    isSihirbazi({ tur: parametre === "kod" ? "kod" : "uretim" }).then(() => window.isciGit?.("sohbet"));
   },
 };
 isler.menu = "İşler (arka plan)";
@@ -113,6 +113,7 @@ function yonlendir() {
   etkin?.birak?.();
   etkin = ekran;
   document.getElementById("ust-baslik").textContent = ekran.baslik;
+  document.getElementById("orta").dataset.ekran = ekran.ad;
   const ustAra = document.getElementById("ust-ara");
   bosalt(ustAra);
   const kok = document.getElementById("icerik");
@@ -134,17 +135,7 @@ function kenarAltCiz() {
   const calisan = calisanlar();
   const sayac = document.querySelector('#gezinme a[data-ekran="isler"] .sayac');
   if (sayac) { sayac.hidden = !calisan.length; sayac.textContent = calisan.length; sayac.title = `${calisan.length} iş çalışıyor`; }
-  const bekleme = S.kullanim?.bekleme || {};
-  bosalt(kok, ISCI_ADLARI.map((arac) => {
-    const kurulu = S.kontrol ? kuruluMu(arac) : null;
-    const n = calisan.filter((i) => i.arac === arac).length;
-    let not = "";
-    if (kurulu === false) not = "kurulu değil";
-    else if (bekleme[arac]) not = "beklemede";
-    else if (n) not = `${n} iş`;
-    return h("div.kenar-isci", { title: ISCILER[arac].firma + " " + ISCILER[arac].aile },
-      h(`span.nokta.${kurulu === false ? "yok" : arac}`), h("span", ISCILER[arac].ad), h("span.durum-not", not));
-  }), window.__ISCI_DENEME__ ? h("div.deneme-rozet", "Deneme verisi gösteriliyor") : null);
+  bosalt(kok, window.__ISCI_DENEME__ ? h("div.deneme-rozet", "Deneme verisi gösteriliyor") : null);
 }
 
 // ---- arka planda iş listesi: çalışan varsa 5 sn, yoksa 30 sn; pencere gizliyken durur.

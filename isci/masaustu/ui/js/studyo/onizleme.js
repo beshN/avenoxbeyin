@@ -66,7 +66,10 @@ export function onizlemePaneli(is_) {
         on: { click: () => sekmeGit(ad) } }, etiket,
       ad === "degisiklik" && kayit.degisiklikSayisi ? h("span.say", String(kayit.degisiklikSayisi)) : null)));
   };
-  const sekmeGit = (ad) => { sekme = ad; kayit.sekme = ad; sekmeCiz(); govdeCiz(); };
+  const sekmeGit = (ad) => {
+    sekme = ad; kayit.sekme = ad; sekmeCiz(); govdeCiz();
+    window.dispatchEvent(new CustomEvent("isci:panel-sekme", { detail: { sekme: ad } })); // sağ panel kabuğu üst sekmeyi buna göre seçer
+  };
   const govdeCiz = () => {
     bosalt(govde);
     if (sekme === "degisiklik") degisiklikCiz(govde);
@@ -214,7 +217,14 @@ export function onizlemePaneli(is_) {
     if (sekme === "degisiklik") degisiklikCiz(govde); else sekmeGit("degisiklik");
   };
   window.addEventListener("isci:degisiklik-ac", acIstegi);
-  kok.birak = () => { birak1(); birak2(); window.removeEventListener("isci:degisiklik-ac", acIstegi); };
+  // Yapıtlar kartından: dosyayı önizlemede aç (yalnız üretim işlerinde Önizleme sekmesi var).
+  const onizlemeIstegi = (e) => {
+    if (!e.detail?.yol || !sekmeler.some(([a]) => a === "onizleme")) return;
+    ekleUretilen(kayit, e.detail.yol);
+    sekmeGit("onizleme");
+  };
+  window.addEventListener("isci:onizleme-ac", onizlemeIstegi);
+  kok.birak = () => { birak1(); birak2(); window.removeEventListener("isci:degisiklik-ac", acIstegi); window.removeEventListener("isci:onizleme-ac", onizlemeIstegi); };
 
   sekmeCiz();
   govdeCiz();

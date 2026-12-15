@@ -114,7 +114,6 @@ a { color: var(--odak); }
 }
 #ust-bar .marka { padding: 0; }
 #ust-bar .bosluk { flex: 1; }
-#is-secici { max-width: 260px; min-width: 140px; height: 28px; padding: 0 8px; }
 .govde { flex: 1; display: grid; grid-template-columns: 224px minmax(0, 1fr) auto var(--sag-genislik); min-height: 0; }
 .uygulama.sag-kapali .govde { grid-template-columns: 224px minmax(0, 1fr) 0 0; }
 .uygulama.sag-kapali #sag, .uygulama.sag-kapali #sag-ayirac { display: none; }
