@@ -16,6 +16,7 @@ from studyo import anlik as anlik_mod
 from studyo import olaylar
 from studyo.isler import IsDeposu
 from studyo.protokol import HataYanit
+from studyo.surec import gizle as _sir_gizle
 from studyo.surec import isci_yonet
 from studyo.surucu import MODLAR, MODELLER, SurucuHatasi, surucu_olustur
 
@@ -44,7 +45,7 @@ def _simdi() -> float:
 
 
 def _gizle_hepsi(deger):
-    gizle = isci_yonet().gizle
+    gizle = _sir_gizle
     if isinstance(deger, str):
         return gizle(deger)
     if isinstance(deger, list):
@@ -134,6 +135,7 @@ class OturumYoneticisi:
         self._dinleyiciler: list = []   # fn(oturum, olay): sürücü olayları işlendikten sonra
         self._onisleyiciler: list = []  # fn(oturum, metin) -> dict | None: gonder ön süzgeci
         self._onay_kurallari: list = []  # fn(oturum, olay) -> "izin" | "red" | None
+        self._kapat_dinleyiciler: list = []  # fn(oturum): oturum kapatıldıktan sonra
         self._mcp_araclar: dict = {}    # ad -> (fn, tanim)
         self.mcp_saglayici = None       # fn(oturum, model, ust) -> {"ad","command","args","env"} | None
         self._yarida_isaretle()
@@ -245,9 +247,12 @@ class OturumYoneticisi:
         try:
             s.baslat()
         except SurucuHatasi as e:
+            bitis = olaylar.tur_bitti("hata", hata_turu=e.hata_turu, mesaj=e.mesaj)
             if not o.hata_goruldu:
                 self._kaydet(o.kimlik, olaylar.hata(e.mesaj, e.hata_turu))
-            self._kaydet(o.kimlik, olaylar.tur_bitti("hata", hata_turu=e.hata_turu, mesaj=e.mesaj))
+            self._kaydet(o.kimlik, bitis)
+            # CLI hiç başlamadı (PATH'te yok, giriş yok, bozuk): eklentiler (ör. yedek model önerisi) bunu da görür.
+            self._dinleyicilere(o.kimlik, bitis)
             try:
                 s.kapat()
             except Exception:
@@ -327,10 +332,13 @@ class OturumYoneticisi:
             if ek_meta:
                 meta.update(ek_meta)
             devam = None
+        if ek_onsoz:
+            # Kalıcı: kapatıp yeniden açınca (agy devamında önsöz yeniden gider) ve model geçişinde kaybolmaz.
+            meta["ek_onsoz"] = _sir_gizle(ek_onsoz)
         self._meta_yaz(meta)
         o = _Oturum(meta["kimlik"], is_kaydi)
         o.cwd = cwd or meta.get("cwd")
-        o.ek_onsoz = ek_onsoz or ""
+        o.ek_onsoz = ek_onsoz or meta.get("ek_onsoz") or ""
         self._acik[o.kimlik] = o
         return meta, o, mod, devam
 
@@ -349,7 +357,7 @@ class OturumYoneticisi:
             meta = self._meta_oku(oturum)
             if not meta.get("baslik"):
                 ilk = metin.strip().splitlines()[0] if metin.strip() else ""
-                meta["baslik"] = isci_yonet().gizle(ilk)[:60]
+                meta["baslik"] = _sir_gizle(ilk)[:60]
                 self._meta_yaz(meta)
             if meta["durum"] == "calisiyor":
                 o.kuyruk.append(metin)
@@ -497,12 +505,23 @@ class OturumYoneticisi:
         return self._meta_guncelle(oturum, **alanlar)
 
     def kapat(self, oturum: str) -> None:
+        kapananlar: list = []
+        self._kapat(oturum, kapananlar)
+        # Dinleyiciler üstten alta: önce ana oturum (alt ajan kaydı "ana oturum kapatıldı" olur), sonra alt oturumlar.
+        for k in reversed(kapananlar):
+            for fn in list(self._kapat_dinleyiciler):
+                try:
+                    fn(k)
+                except Exception as e:
+                    print(f"[oturum] kapat dinleyicisi hatası: {type(e).__name__}", file=sys.stderr)
+
+    def _kapat(self, oturum: str, kapananlar: list) -> None:
         try:
             cocuklar = [m["kimlik"] for m in self.alt_oturumlar(oturum)]
         except Exception:
             cocuklar = []
         for c in cocuklar:
-            self.kapat(c)
+            self._kapat(c, kapananlar)
         with self._kilit:
             o = self._acik.pop(oturum, None)
             if o is not None:
@@ -518,6 +537,7 @@ class OturumYoneticisi:
                     self._meta_guncelle(oturum, durum="bitti")
             except HataYanit:
                 pass
+        kapananlar.append(oturum)
 
     def _kota_kaydet(self, olay: dict) -> None:
         with self._kilit:
@@ -603,6 +623,9 @@ class OturumYoneticisi:
                 self._meta_guncelle(oturum, model_oturumu=olay["kimlik"])
             elif tur == "tur_bitti":
                 self._tur_bitti(o, olay)
+        self._dinleyicilere(oturum, olay)
+
+    def _dinleyicilere(self, oturum: str, olay: dict) -> None:
         for fn in list(self._dinleyiciler):
             try:
                 fn(oturum, olay)
@@ -746,6 +769,10 @@ class OturumYoneticisi:
 
     def olay_dinle(self, fn) -> None:
         self._dinleyiciler.append(fn)
+
+    def kapat_dinle(self, fn) -> None:
+        """fn(oturum): `kapat` bittikten sonra (alt oturumlar dahil) çağrılır."""
+        self._kapat_dinleyiciler.append(fn)
 
     def gonder_onisle(self, fn) -> None:
         self._onisleyiciler.append(fn)

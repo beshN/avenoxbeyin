@@ -297,7 +297,7 @@ async function invoke(komut, veri = {}) {
   await bekle(90 + Math.random() * 160);
   if (komut === "ortam") return { ...ORTAM };
   if (komut === "cli_kur") { ORTAM.cli_kurulu = true; ORTAM.cli_yolu = "/usr/local/bin/isci"; return { yol: ORTAM.cli_yolu, not: "Yeni bir terminal açın; isci kontrol ile deneyin." }; }
-  if (komut === "klasor_ac") return null;
+  if (komut === "klasor_ac" || komut === "dosya_ac") return null;
   if (komut === "isci") return isciKomut(veri.args || [], veri.girdi);
   throw new Error("bilinmeyen komut: " + komut);
 }

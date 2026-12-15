@@ -24,6 +24,7 @@ class _Durum:
         self.kilit = threading.Lock()
         self.dolu: dict = {}           # model -> dolu sayılma bitişi (epoch sn); kota penceresi bilinmediğinde
         self.isleniyor: set = set()    # cevabı işlenmekte olan ya da işlenmiş öneri kimlikleri
+        self.sustur: set = set()       # yedek.karar'ın kendi açma denemesi süren oturumlar: yeni öneri üretilmez
 
 
 def _durum(ctx) -> _Durum:
@@ -161,6 +162,9 @@ def kaydet(ctx) -> None:
     def dinle(oturum: str, olay: dict) -> None:
         if olay.get("tur") != "tur_bitti" or olay.get("durum") != "hata":
             return
+        with d.kilit:
+            if oturum in d.sustur:  # karar eski modeli yeniden açmayı deniyor; başarısızlığı ikinci kart olmasın
+                return
 
         def calis() -> None:
             try:
@@ -209,14 +213,29 @@ def kaydet(ctx) -> None:
             if secim == "bekle":
                 yonetici.olay_ekle(oturum, _cevap_olayi(ilk, "bekle", ilk.get("yedek")))
                 return {"durum": "tamam"}
+            # Geçiş sırasında (eski modeli yeniden açma, yeni modeli başlatma) oluşan başlatma hataları yeni bir öneri
+            # kartı doğurmaz: sonuç bu çağrının yanıtıdır ("gonderildi": false) ve hata günlükte görünür.
+            with d.kilit:
+                d.sustur.add(oturum)
             try:
-                yonetici.model(oturum, yeni, "yedek")
-            except HataYanit as e:
-                if e.kod != "oturum_kapali":
-                    raise
-                meta = yonetici.meta(oturum)  # servis yeniden başlamış olabilir: eski modelle aç, sonra geç
-                yonetici.ac(meta["is"], meta["model"], oturum=oturum)
-                yonetici.model(oturum, yeni, "yedek")
+                try:
+                    yonetici.model(oturum, yeni, "yedek")
+                except HataYanit as e:
+                    if e.kod != "oturum_kapali":
+                        raise
+                    meta = yonetici.meta(oturum)  # servis yeniden başlamış olabilir: eski modelle aç, sonra geç
+                    yonetici.ac(meta["is"], meta["model"], oturum=oturum)
+                    try:
+                        yonetici.model(oturum, yeni, "yedek")
+                    except HataYanit as e2:
+                        if e2.kod != "oturum_kapali":
+                            raise
+                        # Eski model hiç başlamıyor (CLI yok/bozuk): oturumu doğrudan yedek modelle aç.
+                        yonetici.ac(meta["is"], yeni, oturum=oturum)
+                        yonetici.olay_ekle(oturum, olaylar.model_gecisi(meta["model"], yeni, "yedek"))
+            finally:
+                with d.kilit:
+                    d.sustur.discard(oturum)
             yonetici.olay_ekle(oturum, _cevap_olayi(ilk, "kabul", yeni))
             istek = ilk.get("son_istek") or ""
             if istek.strip():

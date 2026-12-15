@@ -1,5 +1,6 @@
 """Alt süreç başlatma: UTF-8, çocuk ortamı, Windows bayrakları, okuma/yazma, ağaç kapatma."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,21 @@ from typing import Iterator
 from studyo.surucu import SurucuHatasi
 
 _ISCI_YONET = None
+
+
+# Türkçe adlı sır atamaları (`parola=…`, `şifre: …`, `jeton=…`, `api anahtarı: …`). Genel `isci_yonet.gizle`
+# yalnız İngilizce adları tanır; o süzgeç (CLI ve extras ile ortak) değiştirilmez, stüdyo kalıcı kayıtları bu
+# sarmalayıcıdan geçer. Muhafazakâr: değer ≥4 boşluksuz karakter, `$`/`<`/`{` vb. ile başlayan yer tutucular kalır.
+_TR_SIR = re.compile(
+    r"(?i)((?<![\w])(?:parola|şifre|sifre|jeton|gizli[_ -]?anahtar|api[_ -]?anahtar)\w*[\"']?\s*[=:]\s*[\"']?)"
+    r"(?![\$<*{%(\[])[^\s\"'\\&,;]{4,}")
+
+
+def gizle(metin):
+    """Kalıcı stüdyo kayıtları için sır süzgeci: `isci_yonet.gizle` + Türkçe adlı sırlar."""
+    if not metin or not isinstance(metin, str):
+        return metin
+    return _TR_SIR.sub(r"\1[GIZLENDI]", isci_yonet().gizle(metin))
 
 
 def isci_yonet():

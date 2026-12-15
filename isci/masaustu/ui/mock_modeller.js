@@ -14,9 +14,11 @@ const taban = () => {
 };
 const GIRIS = { claude: ["claude", "auth", "login", "--claudeai"], codex: ["codex", "login"], agy: ["agy", "login"] };
 
+// Gerçek servis testinde (gercek_servis.mjs) sahteServis yalnız taşıyıcıdır (`ekle` yok): uzantı kurulmaz.
+if (typeof window.sahteServis?.ekle === "function") {
 window.__MOCK_MODELLER__ = window.__MOCK_MODELLER__ || { modeller: taban(), durumCagri: 0, giris: [], hata: null };
 
-window.sahteServis?.ekle?.({
+window.sahteServis.ekle({
   "modeller.durum": () => {
     const m = window.__MOCK_MODELLER__;
     m.durumCagri++;
@@ -36,4 +38,5 @@ if (t?.invoke && !t.__modellerSarildi) {
   const asil = t.invoke;
   t.invoke = (komut, veri) => (komut === "terminalde_ac" ? Promise.resolve(null) : asil(komut, veri));
   t.__modellerSarildi = true;
+}
 }

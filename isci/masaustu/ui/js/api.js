@@ -54,6 +54,8 @@ export async function isci(args, { girdi = null, json = true, basarisizKabul = t
 export const ortam = () => invoke("ortam");
 export const cliKur = () => invoke("cli_kur");
 export const klasorAc = (yol) => invoke("klasor_ac", { yol });
+/** Dosyayı varsayılan uygulamasıyla açar (ör. sistem video oynatıcısı); yalnız mutlak yollu var olan dosya. */
+export const dosyaAc = (yol) => invoke("dosya_ac", { yol });
 
 export async function klasorSec(baslangic) {
   const d = tauri().dialog;

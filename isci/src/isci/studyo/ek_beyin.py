@@ -304,7 +304,13 @@ def _beyin_oku(kasa: str, kaynak: str):
     if not veri.get("exists"):
         return "", None
     icerik = veri.get("content")
-    return (icerik if isinstance(icerik, str) else ""), veri.get("sha256")
+    # Windows'ta not CRLF olabilir; arayüz ve karşılaştırma LF ile çalışır. sha ham baytındır (çakışma denetimi);
+    # note-edit eski metni satır sonundan bağımsız eşleştirir ve yeni metni dosyanın satır sonuna çevirir.
+    return (_lf(icerik) if isinstance(icerik, str) else ""), veri.get("sha256")
+
+
+def _lf(metin: str) -> str:
+    return metin.replace("\r\n", "\n")
 
 
 def kaydet(ctx) -> None:

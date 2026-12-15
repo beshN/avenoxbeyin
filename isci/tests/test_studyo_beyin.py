@@ -37,6 +37,34 @@ if a and a[0] == "--json":
 komut = a[0]
 girdi = sys.stdin.read() if "-" in a else ""
 
+def _cok_eslesme(t, old, crlf):
+    # Gerçek Beyin (_anchor_matches): CRLF notta eski metnin satır sonu CRLF ya da LF ile eşleşir.
+    import re as _re
+    if old == t:
+        return [(0, len(t))]
+    if not crlf or "\n" not in old:
+        bul, i = [], t.find(old)
+        while i >= 0:
+            bul.append((i, i + len(old)))
+            i = t.find(old, i + 1)
+        return bul
+    desen = r"(?:\r\n|(?<!\r)\n)".join(_re.escape(p) for p in _re.split(r"\r?\n", old))
+    return [(m.start(), m.start() + len(m.group(1))) for m in _re.finditer("(?=(%%s))" %% desen, t)]
+
+def _duzenle(t, edits):
+    # Gerçek Beyin (_replace_anchor): kısmi düzenlemede yeni metin CRLF notta CRLF olur; tüm not değişirse aynen.
+    crlf = "\r\n" in t
+    for d in edits:
+        m = _cok_eslesme(t, d["old"], crlf)
+        if len(m) != 1:
+            return None
+        b, s = m[0]
+        yeni = d["new"]
+        if crlf and (b, s) != (0, len(t)):
+            yeni = yeni.replace("\r\n", "\n").replace("\n", "\r\n")
+        t = t[:b] + yeni + t[s:]
+    return t
+
 def cik(veri, kod=0):
     sys.stdout.write(json.dumps(veri, ensure_ascii=False))
     sys.exit(kod)
@@ -94,15 +122,15 @@ elif komut == "note-edit":
         ham = yol.read_bytes()
         if p.get("expected_sha256") != hashlib.sha256(ham).hexdigest():
             cik({"error": "NoteConflict", "message": "source changed; note-read again", "status": "conflict"}, 2)
-        metin = ham.decode("utf-8")
-        for d in p["edits"]:
-            metin = metin.replace(d["old"], d["new"], 1)
+        metin = _duzenle(ham.decode("utf-8"), p["edits"])
+        if metin is None:
+            cik({"error": "NoteConflict", "message": "edit anchor not found", "status": "conflict"}, 2)
     else:
         if p.get("expected_sha256") is not None:
             cik({"error": "NoteConflict", "message": "missing", "status": "conflict"}, 2)
         metin = p["content"]
     yol.parent.mkdir(parents=True, exist_ok=True)
-    yol.write_text(metin, encoding="utf-8")
+    yol.write_bytes(metin.encode("utf-8"))  # gerçek Beyin gibi bayt yazar: satır sonları çevrilmez
     cik({"status": "written", "source": p["source"], "sha256": hashlib.sha256(metin.encode("utf-8")).hexdigest()})
 cik({"error": "ValueError", "message": "bilinmeyen komut " + komut}, 1)
 '''
@@ -414,6 +442,23 @@ class KuralTesti(Temel):
         self.assertEqual(y["yer"], "beyin")
         # dönen sha ile ikinci kayıt çakışmaz
         self.cagir("kural.yaz", **{"is": self.is_["kimlik"], "icerik": "- yeni\n- daha yeni\n", "sha256": y["sha256"]})
+
+    def test_kural_crlf_beyin_notu(self):
+        # Windows: Beyin Kurallar.md CRLF; düzenleyici LF görür, yazım sonrası dönen sha dosyayla aynıdır.
+        self.kur()
+        yol = self.kasa / "projects" / "Uygulama" / "Kurallar.md"
+        yol.parent.mkdir(parents=True)
+        yol.write_bytes(b"# Kurallar\r\n- T\xc3\xbcrk\xc3\xa7e yaz\r\n")
+        r = self.cagir("kural.oku", **{"is": self.is_["kimlik"]})
+        self.assertEqual(r["icerik"], "# Kurallar\n- Türkçe yaz\n")
+        self.assertEqual(r["sha256"], hashlib.sha256(yol.read_bytes()).hexdigest())
+        y = self.cagir("kural.yaz", **{"is": self.is_["kimlik"], "icerik": r["icerik"] + "- Kısa yaz\n", "sha256": r["sha256"]})
+        self.assertEqual(yol.read_bytes().decode("utf-8").replace("\r\n", "\n"), "# Kurallar\n- Türkçe yaz\n- Kısa yaz\n")
+        self.assertEqual(y["sha256"], hashlib.sha256(yol.read_bytes()).hexdigest())
+        # aynı içerik (yalnız satır sonu farkı) yeniden yazılmaz
+        r2 = self.cagir("kural.oku", **{"is": self.is_["kimlik"]})
+        self.assertEqual(self.cagir("kural.yaz", **{"is": self.is_["kimlik"], "icerik": r2["icerik"], "sha256": r2["sha256"]})["sha256"],
+                         r2["sha256"])
 
     def test_kural_beyin_dosyasi_yok_olusturur(self):
         self.kur()
