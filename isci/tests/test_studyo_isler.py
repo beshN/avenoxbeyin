@@ -32,7 +32,7 @@ if komut in ayar.get("basarisiz", []):
     sys.exit(1)
 if komut == "note-read":
     var = ayar.get("var")
-    print(json.dumps({"source": argv[1], "exists": bool(var), "sha256": "ab" * 32 if var else None}))
+    print(json.dumps({"source": argv[1], "exists": bool(var), "sha256": "ab" * 32 if var else None, "content": "eski" if var else None}))
 elif komut == "bagla":
     print(json.dumps({"project": ayar.get("proje", "Kanal")}))
 else:
@@ -192,10 +192,11 @@ class KurallarTesti(Temel):
         self.assertNotIn("uyari", sonuc)
         self.assertFalse((klasor / ".isci" / "Kurallar.md").exists())
         cagrilar = self.cagrilar(kasa)
-        self.assertEqual([c["args"][0] for c in cagrilar], ["note-read", "note-create"])
+        self.assertEqual([c["args"][0] for c in cagrilar], ["note-read", "note-edit"])
         istek = json.loads(cagrilar[1]["girdi"])
         self.assertEqual(istek["source"], "projects/Kanal/Kurallar.md")
-        self.assertEqual(istek["text"], "- Türkçe yaz 🎬")
+        self.assertIsNone(istek["expected_sha256"])
+        self.assertEqual(istek["content"], "- Türkçe yaz 🎬")
 
     def test_kurallar_beyin_var_olan_not_duzenlenir(self):
         kasa = self.sahte_kasa(var=True)
@@ -208,10 +209,11 @@ class KurallarTesti(Temel):
         self.assertEqual([c["args"][0] for c in cagrilar], ["note-read", "note-edit"])
         istek = json.loads(cagrilar[1]["girdi"])
         self.assertEqual(istek["expected_sha256"], "ab" * 32)
-        self.assertEqual(istek["content"], "yeni metin")
+        self.assertEqual(istek["edits"], [{"old": "eski", "new": "yeni metin"}])
+        self.assertNotIn("content", istek)
 
     def test_kurallar_beyin_basarisiz_yerele_duser(self):
-        for basarisiz in (["note-create"], ["note-read"]):
+        for basarisiz in (["note-edit"], ["note-read"]):
             with self.subTest(basarisiz=basarisiz):
                 kasa = self.sahte_kasa(var=False, basarisiz=basarisiz)
                 (kasa / "cagrilar.jsonl").unlink(missing_ok=True)
@@ -224,7 +226,7 @@ class KurallarTesti(Temel):
                 self.assertEqual((klasor / ".isci" / "Kurallar.md").read_text(encoding="utf-8"), "yedek kural")
 
     def test_olustur_beyin_basarisiz_uyari_tasir(self):
-        kasa = self.sahte_kasa(basarisiz=["note-create"])
+        kasa = self.sahte_kasa(basarisiz=["note-edit"])
         klasor = self.isler / "o"
         klasor.mkdir()
         is_ = self.depo.olustur(ad="O", tur="uretim", klasor=str(klasor))
@@ -241,6 +243,53 @@ class KurallarTesti(Temel):
         self.assertEqual(sonuc["yer"], "yerel")
         self.assertEqual(sonuc["uyari"], "beyin_yazilamadi")
         self.assertEqual(self.cagrilar(kasa), [])
+
+
+_BEYIN_TESTLERI = KOK.parent / "tests"
+try:
+    sys.path.insert(0, str(_BEYIN_TESTLERI))
+    from v3_package_helpers import install, isolated_env  # noqa: E402
+    _VAR = True
+except ImportError:
+    _VAR = False
+
+
+@unittest.skipUnless(_VAR, "Beyin deposu yok (v3_package_helpers): Beyin entegrasyon testi atlandı")
+class GercekKasaYazmaTesti(unittest.TestCase):
+    def kur(self, tmp):
+        kok = Path(tmp)
+        kasa, durum = kok / "Kasa", kok / "state"
+        kasa.mkdir()
+        kurulum = install(kasa, durum, isolated_env(kok / "home"))
+        self.assertEqual(kurulum.returncode, 0, kurulum.stderr.decode("utf-8", "replace"))
+        proje = kok / "kod" / "Uygulama"
+        proje.mkdir(parents=True)
+        is_ = {"ad": "Uygulama", "tur": "kod", "klasor": str(proje),
+               "beyin": {"kasa": str(kasa), "proje": "Uygulama"}}
+        return kasa, proje, is_
+
+    def test_yeni_kasada_beyine_yazar(self):
+        with tempfile.TemporaryDirectory(prefix="isci-isler-", ignore_cleanup_errors=True) as tmp:
+            kasa, proje, is_ = self.kur(tmp)
+            sonuc = isler.kural_yaz(is_, "# Kurallar\n- Her zaman Türkçe yaz\n")
+            self.assertEqual(sonuc["yer"], "beyin", sonuc)
+            self.assertNotIn("uyari", sonuc)
+            self.assertFalse((proje / ".isci" / "Kurallar.md").exists())
+            self.assertIn("Türkçe yaz", (kasa / sonuc["kaynak"]).read_text(encoding="utf-8"))
+
+    def test_gercek_proje_klasoru_ve_guncelleme(self):
+        with tempfile.TemporaryDirectory(prefix="isci-isler-", ignore_cleanup_errors=True) as tmp:
+            kasa, _proje, is_ = self.kur(tmp)
+            (kasa / "🏰 300-Projects").mkdir()
+            sonuc = isler.kural_yaz(is_, "# Kurallar\n- Birinci kural\n")
+            self.assertEqual(sonuc["yer"], "beyin", sonuc)
+            self.assertEqual(sonuc["kaynak"], "🏰 300-Projects/Uygulama/Kurallar.md")
+            # ikinci yazım var olan dosyayı expected_sha256 ile günceller (yeni klasör açmaz)
+            sonuc = isler.kural_yaz(is_, "# Kurallar\n- İkinci kural\n")
+            self.assertEqual(sonuc["yer"], "beyin", sonuc)
+            self.assertEqual(sonuc["kaynak"], "🏰 300-Projects/Uygulama/Kurallar.md")
+            self.assertIn("İkinci kural", (kasa / sonuc["kaynak"]).read_text(encoding="utf-8"))
+            self.assertFalse((kasa / "projects").exists())
 
 
 class BeyinBaglaTesti(Temel):

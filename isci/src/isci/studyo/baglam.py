@@ -46,6 +46,21 @@ def _kes(metin: str, sinir: int) -> str:
     return metin[:max(0, sinir - len(not_))] + not_ if sinir > len(not_) else metin[:max(0, sinir)]
 
 
+def _yerel_kural_ek(iy, klasor: str, kalan: int):
+    """Beyin bağlıyken ek bölüm: yerel .isci/Kurallar.md (varsa, içeriği varsa). (metin, yol) ya da ("", None)."""
+    yol = Path(klasor) / ".isci" / "Kurallar.md"
+    try:
+        if not yol.is_file():
+            return "", None
+        govde = iy.gizle(_oku(yol)).strip()
+    except OSError:
+        return "", None
+    baslik = "--- YEREL KURALLAR (.isci/Kurallar.md) ---\n"
+    if not govde or kalan <= len(baslik) + 40:
+        return "", None
+    return baslik + _kes(govde, kalan - len(baslik) - 1) + "\n", yol
+
+
 def _kurallar(is_: dict, kural_siniri):
     """(metin, bilgi). Beyin bağlıysa kural_onsozu, değilse <klasor>/.isci/Kurallar.md."""
     iy = isci_yonet()
@@ -59,6 +74,11 @@ def _kurallar(is_: dict, kural_siniri):
             return "", {"kasa": beyin.get("kasa"), "hata": f"kurallar okunamadı ({type(e).__name__})"}
         bilgi = dict(bilgi)
         bilgi["kaynak"] = "beyin"
+        # Beyin'e yazılamayıp <klasor>/.isci/Kurallar.md'ye düşen kurallar da kaybolmasın.
+        yerel, yol = _yerel_kural_ek(iy, klasor, sinir - len(metin))
+        if yerel:
+            metin += yerel
+            bilgi["yerel_kurallar"] = str(yol)
         bilgi["karakter"] = len(metin)
         return metin, bilgi
     yol = Path(klasor) / ".isci" / "Kurallar.md"

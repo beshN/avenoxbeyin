@@ -123,6 +123,29 @@ class BeyinBagliTesti(unittest.TestCase):
         self.assertEqual(bilgi["bellek"]["kaynak"], "beyin")
         self.assertIsNone(bilgi["bellek"]["hata"], bilgi)
 
+    def test_beyin_bagliyken_yerel_kurallar_da_okunur(self):
+        with tempfile.TemporaryDirectory(prefix="isci-baglam-", ignore_cleanup_errors=True) as tmp:
+            kok = Path(tmp)
+            kasa, durum = kok / "Kasa", kok / "state"
+            kasa.mkdir()
+            kurulum = install(kasa, durum, isolated_env(kok / "home"))
+            self.assertEqual(kurulum.returncode, 0, kurulum.stderr.decode("utf-8", "replace"))
+            proje = kok / "kod" / "Uygulama"
+            (proje / ".isci").mkdir(parents=True)
+            (proje / ".isci" / "Kurallar.md").write_text("- Yerel kural: commit atma\n", encoding="utf-8")
+            is_ = {"ad": "Uygulama", "tur": "kod", "klasor": str(proje),
+                   "beyin": {"kasa": str(kasa), "proje": "Uygulama"}}
+            metin, bilgi = baglam.onsoz_kur(is_)
+            self.assertIn("YEREL KURALLAR", metin)
+            self.assertIn("Yerel kural: commit atma", metin)
+            self.assertEqual(bilgi["kurallar"]["kaynak"], "beyin")
+            self.assertEqual(bilgi["kurallar"]["yerel_kurallar"], str(proje / ".isci" / "Kurallar.md"))
+            # boş yerel dosya eklenmez
+            (proje / ".isci" / "Kurallar.md").write_text("  \n", encoding="utf-8")
+            metin, bilgi = baglam.onsoz_kur(is_)
+            self.assertNotIn("YEREL KURALLAR", metin)
+            self.assertNotIn("yerel_kurallar", bilgi["kurallar"])
+
 
 if __name__ == "__main__":
     unittest.main()

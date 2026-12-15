@@ -95,34 +95,120 @@ def _yerel_kural_yaz(is_: dict, metin: str) -> Path:
     return yol
 
 
-def _proje_kaynagi(proje) -> str:
+def _proje_adi(proje) -> str:
     proje = str(proje or "")
     if not proje or "/" in proje or "\\" in proje or ".." in proje:
         raise ValueError(f"geçersiz proje adı: {proje!r}")
-    return f"projects/{proje}/Kurallar.md"
+    return proje
+
+
+# Kasada çalışır (ayrı süreç, -I): proje Kurallar.md'sini okuyucuyla (isci_yonet._KURAL_YARDIMCISI) aynı
+# sırayla arar; yoksa var olan ilk proje üst klasörünü seçer. Çıktı: {"var": yol|None, "yeni": yol|None}.
+_YOL_YARDIMCISI = r'''
+import importlib.util, json, sys
+from pathlib import Path
+sys.dont_write_bytecode = True
+girdi = json.loads(sys.stdin.read())
+kasa = Path(girdi["kasa"]).resolve()
+proje = girdi["proje"]
+betikler = kasa / ".claude" / "scripts"
+spec = importlib.util.spec_from_file_location("isci_studyo_beyin_giris", kasa / "beyin.py")
+giris = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(giris)
+giris._guard_scripts_folder(betikler)
+giris.load_cli(betikler)
+import beyin_v3_companion as comp
+from beyin_v3 import _path_redirected
+from beyin_v3_projects import candidate_project_folders, read_project_scopes, _scope_key
+cikti = {"var": None, "yeni": None}
+proje_klasorleri, ust_klasorler, kapsam_klasorleri = [], [], []
+try:
+    kapsam = read_project_scopes(kasa)
+    for klasor, ad in (kapsam or {}).get("folders", []):
+        if _scope_key(ad) == _scope_key(proje):
+            proje_klasorleri.append(comp.project_rule_directory(kasa, klasor))
+            kapsam_klasorleri.append(proje_klasorleri[-1])
+except Exception:
+    pass
+for ust in ("projects", "Projeler", "projeler", *candidate_project_folders(kasa)):
+    ust_klasorler.append(comp.project_rule_directory(kasa, ust))
+    proje_klasorleri.append(comp.project_rule_directory(kasa, ust + "/" + proje))
+
+def gorece(yol):
+    return yol.resolve().relative_to(kasa).as_posix()
+
+def yonlendirilmis(yol):
+    return any(_path_redirected(p) for p in (yol, *yol.parents) if p != kasa and p.is_relative_to(kasa))
+
+for klasor in proje_klasorleri:
+    if klasor is None:
+        continue
+    for ad in ("Kurallar.md", ".rules.md", "rules.md"):
+        yol = klasor / ad
+        if not yonlendirilmis(yol) and yol.is_file() and not yol.is_symlink():
+            cikti["var"] = gorece(yol)
+            break
+    if cikti["var"]:
+        break
+if not cikti["var"]:
+    for klasor in kapsam_klasorleri:
+        if klasor is not None and not yonlendirilmis(klasor):
+            cikti["yeni"] = gorece(klasor) + "/Kurallar.md"
+            break
+    for ust in ([] if cikti["yeni"] else ust_klasorler):
+        if ust is not None and not yonlendirilmis(ust):
+            cikti["yeni"] = gorece(ust) + "/" + proje + "/Kurallar.md"
+            break
+print(json.dumps(cikti))
+'''
+
+
+def _proje_kaynagi(kasa, proje) -> tuple:
+    """(kaynak, var_mi). Okuyucunun baktığı yerlerde Kurallar.md varsa o; yoksa var olan ilk proje üst
+    klasörü altında yeni dosya. Kasa yardımcısı çalışmazsa eski varsayılan: projects/<proje>/Kurallar.md."""
+    proje = _proje_adi(proje)
+    iy = _isci_yonet()
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", _YOL_YARDIMCISI], cwd=str(kasa),
+                           input=json.dumps({"kasa": str(kasa), "proje": proje}), capture_output=True,
+                           env=iy.cocuk_ortami(_UTF8), text=True, encoding="utf-8", errors="replace", timeout=120)
+        veri = json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        veri = None
+    if isinstance(veri, dict):
+        if veri.get("var"):
+            return veri["var"], True
+        if veri.get("yeni"):
+            return veri["yeni"], False
+    return f"projects/{proje}/Kurallar.md", False
 
 
 def _beyin_kural_yaz(beyin: dict, metin: str) -> str:
-    """Beyin'in proje Kurallar.md'sine yazar (yoksa note-create, varsa note-edit). Başarısızlıkta ValueError."""
+    """Beyin'in proje Kurallar.md'sine yazar (note-edit): var olan dosya expected_sha256 + {old,new} düzenlemesiyle,
+    yoksa expected_sha256: null + content ile. Başarısızlıkta ValueError."""
     iy = _isci_yonet()
     kasa = beyin.get("kasa")
     if not kasa or not iy._beyin_kasasi_mi(kasa):
         raise ValueError("Beyin kasası bulunamadı")
-    kaynak = _proje_kaynagi(beyin.get("proje"))
-    kod, veri, hata = iy._beyin_cagir(kasa, ["note-read", kaynak])
+    kaynak, _var = _proje_kaynagi(kasa, beyin.get("proje"))
+    kod, veri, hata = iy._beyin_cagir(kasa, ["note-read", kaynak])  # sha256 için (yarış/yanlış tahmine karşı)
     if kod != 0:
         raise ValueError(f"note-read başarısız: {hata}")
     veri = veri if isinstance(veri, dict) else {}
     if veri.get("exists"):
-        istek = {"source": kaynak, "expected_sha256": veri.get("sha256"), "content": metin}
-        komut = "note-edit"
+        # Var olan not tam metin değil, hedefli düzenleme ister: eski içerik -> yeni içerik.
+        eski = veri.get("content")
+        if not isinstance(eski, str):
+            raise ValueError("note-read içerik döndürmedi")
+        if eski == metin:
+            return kaynak
+        istek = {"source": kaynak, "expected_sha256": veri.get("sha256"), "edits": [{"old": eski, "new": metin}]}
     else:
-        istek = {"source": kaynak, "text": metin}
-        komut = "note-create"
+        istek = {"source": kaynak, "expected_sha256": None, "content": metin}
     # ASCII kaçışlı: beyin.py stdin'i yerel kodlamayla okuyabilir (Windows cp1252).
-    kod, _veri, hata = iy._beyin_cagir(kasa, [komut, "--file", "-"], girdi=json.dumps(istek))
+    kod, _veri, hata = iy._beyin_cagir(kasa, ["note-edit", "--file", "-"], girdi=json.dumps(istek))
     if kod != 0:
-        raise ValueError(f"{komut} başarısız: {hata}")
+        raise ValueError(f"note-edit başarısız: {hata}")
     return kaynak
 
 
