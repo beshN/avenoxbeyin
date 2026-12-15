@@ -4,7 +4,7 @@ import { h, bosalt, ikon, tost, hataTost, onayla, mdCiz, farkCiz, tabanAd } from
 import { istek, dinle } from "../servis.js";
 import { klasorAc } from "../api.js";
 import { durum, kabukAbone } from "./kabuk.js";
-import { onizlemeCizici } from "./kayit.js";
+import { onizlemeCizici, degisiklikEkleri } from "./kayit.js";
 
 const SEKMELER = {
   kod: [["degisiklik", "Değişiklikler"], ["terminal", "Terminal"], ["dosyalar", "Dosyalar"]],
@@ -95,7 +95,7 @@ export function onizlemePaneli(is_) {
     const o = oturum();
     if (!o) { bosalt(yer, h("div.on-bos", "Bu işte henüz değişiklik yok. Bir sohbet başlatın.")); return; }
     const kutu = h("div.degisiklikler");
-    bosalt(yer, kutu);
+    bosalt(yer, ...degisiklikEkleri({ is: is_, oturum: o, yenile: () => degisiklikCiz(yer) }), kutu); // Faz 2 ekleri (yarış farkları)
     let liste;
     try { liste = (await istek("degisiklik.liste", { oturum: o })) || []; }
     catch (e) { bosalt(kutu, h("div.on-not.hata", "Değişiklikler okunamadı: " + (e?.message || e))); return; }

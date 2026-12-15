@@ -10,3 +10,4 @@ import "./ek_video.js";
 import "./ek_devir.js";
 import "./ek_yonlendirme.js";
 import "./ek_geri_sarma.js";
+import "./ek_yaris.js";
