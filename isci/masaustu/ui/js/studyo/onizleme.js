@@ -4,6 +4,7 @@ import { h, bosalt, ikon, tost, hataTost, onayla, mdCiz, farkCiz, tabanAd } from
 import { istek, dinle } from "../servis.js";
 import { klasorAc } from "../api.js";
 import { durum, kabukAbone } from "./kabuk.js";
+import { onizlemeCizici } from "./kayit.js";
 
 const SEKMELER = {
   kod: [["degisiklik", "Değişiklikler"], ["terminal", "Terminal"], ["dosyalar", "Dosyalar"]],
@@ -34,6 +35,8 @@ export function dosyaGorunumu(is_, yol) {
 }
 
 function icerikCiz(is_, yol, s) {
+  const ozel = onizlemeCizici(s.tur); // Faz 2 kayıt defteri: önce kayıtlı çizici (video, ses ve özel türler)
+  if (ozel) { try { const el = ozel(is_, yol, s); if (el) return el; } catch (e) { console.warn("önizleme çizicisi çalışmadı", e); } }
   switch (s.tur) {
     case "gorsel": return h("img.on-gorsel", { src: `data:${s.mime || "image/png"};base64,${s.base64}`, alt: tabanAd(yol) });
     case "pdf": return h("embed.on-pdf", { type: "application/pdf", src: `data:application/pdf;base64,${s.base64}` });

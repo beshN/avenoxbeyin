@@ -8,6 +8,7 @@ import { oturumAbone, oturumAl, baslikMetni } from "./oturumlar.js";
 import { menuAc } from "./menu.js";
 import { simge } from "./simgeler.js";
 import { kullaniciMesaji, modelMetni, aracSatiri, onayKarti, hataSatiri, siradaRozeti, turAyraci } from "./kartlar.js";
+import { kartOlustur, kartKayitliMi, sohbetUstuOgeleri, girisKancalariniBagla } from "./kayit.js";
 
 const OTONOM_UYARI = "isci.otonomUyari";
 const MODLAR = [["plan", "Plan"], ["onayli", "Onaylı"], ["otonom", "Otonom"]];
@@ -67,6 +68,24 @@ export function sohbetAc(oturum) {
   const alta = () => { if (yapisik) kaydir.scrollTop = kaydir.scrollHeight; };
   const ekle = (el) => { bosYer.remove(); akis.append(el); alta(); return el; };
 
+  // ---- Faz 2 kayıt defteri bağlamı: kartlara, başlık düğmelerine ve giriş kancalarına verilir.
+  const kancaBirakanlar = new Set();
+  const baglamAl = (canli = true) => ({
+    oturum,
+    get is() { return aktifIsAl(); },
+    meta: () => meta,
+    istek,
+    dinleOturum(kimlik, fn) {
+      const b = dinle("oturum.olay", (v) => { if (v?.oturum === kimlik) fn(v.olay); });
+      const sar = () => { kancaBirakanlar.delete(sar); b(); };
+      kancaBirakanlar.add(sar);
+      return sar;
+    },
+    ekle: (el) => ekle(el),
+    canli,
+  });
+  const kartHaritasi = new Map(); // `${tur}:${kimlik}` -> kart (aynı kimlikli ikinci olay karta güncelle çağırır)
+
   // ---- giriş alanı
   const uyariYeri = h("div.sohbet-uyari-yeri");
   const metinKutusu = h("textarea.sohbet-girdi", { rows: "1", placeholder: "Bir şey yazın… (Enter gönderir, Shift+Enter satır ekler)", "aria-label": "Mesaj", disabled: true });
@@ -105,6 +124,7 @@ export function sohbetAc(oturum) {
   const giris = h("div.sohbet-giris", uyariYeri, metinKutusu,
     h("div.giris-alt", modelSecici, modAnahtari, h("div.bosluk"), durdur, gonderDugme));
   kok.append(kaydir, giris);
+  const girisBirak = girisKancalariniBagla({ kutu: metinKutusu, giris, baglam: baglamAl(true) });
 
   const modGoster = (m) => modDugmeleri.forEach((d) => { const a = d.dataset.mod === m; d.classList.toggle("secili", a); d.setAttribute("aria-checked", String(a)); });
   const turDurumu = (v) => {
@@ -147,7 +167,10 @@ export function sohbetAc(oturum) {
     yapisik = true; alta();
     try {
       const r = await acikIstek("oturum.gonder", { oturum, metin });
-      if (r?.durum === "sirada" && !sirada) { siradaSayisi++; el.append(siradaRozeti()); }
+      if (r?.durum === "islendi") { // servis mesajı kendisi işledi (ör. komut): tur başlamadı, sırada değil
+        yerel.set(metin, Math.max(0, (yerel.get(metin) || 1) - 1));
+        if (sirada) siradaSayisi = Math.max(0, siradaSayisi - 1); else { turDurumu(false); turBasi = null; }
+      } else if (r?.durum === "sirada" && !sirada) { siradaSayisi++; el.append(siradaRozeti()); }
       else if (r?.durum !== "sirada" && sirada) { el.querySelector(".sirada-rozet")?.remove(); siradaSayisi = Math.max(0, siradaSayisi - 1); }
     } catch (e) {
       el.remove();
@@ -223,7 +246,18 @@ export function sohbetAc(oturum) {
         if (canli) guncel();
         break;
       }
-      default: break; // kota, model_oturumu: kabuk işler
+      default: { // kayıtlı kart türleri (Faz 2); kota, model_oturumu gibi kayıtsız türleri kabuk işler
+        if (!kartKayitliMi(o.tur)) break;
+        const anahtar = o.kimlik != null ? `${o.tur}:${o.kimlik}` : null;
+        const var_ = anahtar && kartHaritasi.get(anahtar);
+        if (var_) { var_.guncelle?.(o); break; }
+        akan = null;
+        const el = kartOlustur(o, baglamAl(canli));
+        if (!el) break;
+        ekle(el);
+        if (anahtar) kartHaritasi.set(anahtar, el);
+        break;
+      }
     }
   }
 
@@ -271,7 +305,8 @@ export function sohbetAc(oturum) {
     } catch (e) { hataTost(e, "Sohbet açılamadı"); }
   })();
 
-  kok.birak = () => { birakildi = true; birakCanli(); };
+  kok.baglam = () => baglamAl(true);
+  kok.birak = () => { birakildi = true; birakCanli(); girisBirak(); for (const b of [...kancaBirakanlar]) b(); };
   return kok;
 }
 
@@ -300,7 +335,8 @@ export const sohbetEkrani = {
         "ayrac",
         { ad: durum.sagPanelAcik ? "Sağ paneli gizle" : "Sağ paneli göster", ikon: simge("sagPanel"), tikla: () => durumDegistir({ sagPanelAcik: !durum.sagPanelAcik }) },
       ], { etiket: "İş menüsü" }) } }, simge("cok", { kalinlik: "2.6" }));
-    const ust = h("header.sohbet-ust", turGlyph(is?.tur), baslik, h("div.bosluk"), palet, cok);
+    const ustEk = h("div.sohbet-ust-ek"); // Faz 2: sohbetUstuKaydet düğmeleri
+    const ust = h("header.sohbet-ust", turGlyph(is?.tur), baslik, h("div.bosluk"), ustEk, palet, cok);
     const govde = h("div.sohbet-govde");
     bosalt(kok, h("div.sohbet-ekran", ust, govde));
     let aktifSohbet = null;
@@ -326,6 +362,7 @@ export const sohbetEkrani = {
         bosalt(govde, aktifSohbet);
       }
       baslikGuncelle();
+      bosalt(ustEk, aktifSohbet ? sohbetUstuOgeleri(aktifSohbet.baglam()) : []);
     };
     const ab = kabukAbone(govdeCiz);
     const ab2 = oturumAbone(baslikGuncelle);

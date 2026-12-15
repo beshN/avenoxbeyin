@@ -9,6 +9,7 @@ import { isSihirbazi } from "./is_sihirbazi.js";
 import { kotaGostergesi } from "./kota.js";
 import { simge } from "./simgeler.js";
 import { menuAc } from "./menu.js";
+import { kayitliEkranlar, ekranAbone } from "./kayit.js";
 
 const SABIT_ANAHTAR = "isci.sabitIsler";
 const GRUP_ONEK = "isci.yanGrup.";
@@ -136,7 +137,26 @@ export function yanKur(sol, ekranlar) {
     h("div.yan-kota", kotaGostergesi()),
     h("div#kenar-alt.kenar-alt"));
 
-  bosalt(sol, ust, eylemler, kaydir, alt);
+  // Faz 2 kayıt defteri: "bu_iste" ekranları eylemlerin altında "Bu işte" bölümünde, "genel" ekranları GENEL grubunun sonunda.
+  const buIsteListe = h("ul.yan-liste.kayitli-liste");
+  const buIste = h("section#sol-buiste.yan-bolum", { hidden: true }, h("div.yan-etiket", "Bu işte"), buIsteListe);
+  const kayitliSatir = (e) => h("li.kayitli", h("a.yan-genel", { href: "#" + e.ad, dataset: { ekran: e.ad, bolum: e.bolum } },
+    ikon(e.ikon), h("span.etiket", e.menu || e.baslik)));
+  const kayitlilariCiz = () => {
+    const tum = kayitliEkranlar();
+    const gezinme = alt.querySelector("#gezinme");
+    gezinme.querySelectorAll("li.kayitli").forEach((l) => l.remove());
+    gezinme.append(...tum.filter((e) => e.bolum === "genel").map(kayitliSatir));
+    const bu = tum.filter((e) => e.bolum === "bu_iste");
+    bosalt(buIsteListe, bu.map(kayitliSatir));
+    buIste.hidden = !bu.length;
+    const gecerli = document.querySelector("#orta")?.dataset.ekran;
+    if (gecerli) sol.querySelectorAll("a[data-ekran]").forEach((a) => { if (a.dataset.ekran === gecerli) a.setAttribute("aria-current", "page"); });
+  };
+
+  bosalt(sol, ust, eylemler, buIste, kaydir, alt);
+  kayitlilariCiz();
+  ekranAbone(kayitlilariCiz);
 
   // ---- dinamik bölge
   const glyph = (is) => turGlyph(is.tur);

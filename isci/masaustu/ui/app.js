@@ -13,6 +13,8 @@ import { sagPaneliBagla } from "./js/studyo/sag_panel.js";
 import { isSihirbazi } from "./js/studyo/is_sihirbazi.js";
 import { ilkAcilis, ilkAcilisGerekli } from "./js/studyo/ilk_acilis.js";
 import { istek } from "./js/servis.js";
+import { kayitliEkranlar } from "./js/studyo/kayit.js";
+import "./js/studyo/ekler.js";
 
 const [sohbet, dosyalar] = studyoEkranlari;
 // Yeni iş: sihirbaz modal olarak açılır; bitince sohbete geçilir.
@@ -32,6 +34,7 @@ let etkin = null;
 async function basla() {
   if (!window.__TAURI__) {
     await import("./mock.js");
+    await import("./mock_ekler.js");
   }
   kabukKur(document.getElementById("uygulama"), { ekranlar: EKRANLAR });
   sagPaneliBagla(yuvalar.sag);
@@ -106,7 +109,7 @@ function menuIsaretle(ekran = etkin) {
 function yonlendir() {
   const ham = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   const [ad, ...kalan] = ham.split("/");
-  const ekran = EKRANLAR.find((e) => e.ad === ad) || sohbet;
+  const ekran = EKRANLAR.find((e) => e.ad === ad) || kayitliEkranlar().find((e) => e.ad === ad) || sohbet;
   const parametre = kalan.join("/");
   menuIsaretle(ekran);
   if (etkin === ekran && ekran.parametre) { ekran.parametre(parametre); return; }

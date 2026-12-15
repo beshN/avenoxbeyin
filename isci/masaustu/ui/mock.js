@@ -541,9 +541,20 @@ const sahteServis = (() => {
     },
     "cikti.kaydet": ({ yol }) => ({ hedef: "ciktilar/" + yol.split("/").pop() }),
     "kota.oku": () => JSON.parse(JSON.stringify(kota)),
+    // Test yöntemi: olayı oturumun günlüğüne ekler ve oturum.olay olarak yayınlar.
+    "__test.olay": ({ oturum, olay: ev }) => { yayin(oturumAl(oturum), ev); return null; },
+  };
+
+  // Dalga 2 uzantıları: yöntem ekler; aynı ad varsa yeni işlev (params, onceki) alır.
+  const ekle = (yeniler) => {
+    for (const [ad, f] of Object.entries(yeniler || {})) {
+      const onceki = yontemler[ad];
+      yontemler[ad] = (params) => f(params, onceki);
+    }
   };
 
   return {
+    ekle, olay, Hata, isler, oturumlar,
     dinle(fn) { alici = fn; setTimeout(() => olay("servis.hazir", { surum: "0.0.0-deneme", python: "3.12.0" }), 30); },
     gonder(satir) {
       const m = JSON.parse(satir);

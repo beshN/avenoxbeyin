@@ -98,3 +98,5 @@
 .uyari-serit { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r); background: var(--uyari-zemin); color: var(--uyari); font-size: 12px; }
 .uyari-serit > span { flex: 1; }
 .uyari-serit + .uyari-serit { margin-top: 4px; }
+.sohbet-ust-ek { display: flex; align-items: center; gap: 4px; }
+.sohbet-ust-ek:empty { display: none; }
