@@ -10,6 +10,28 @@ const MODLAR = [["plan", "Plan"], ["onayli", "Onaylı"], ["otonom", "Otonom"]];
 const saklanan = (a) => { try { return localStorage.getItem(a); } catch { return null; } };
 const sakla = (a, d) => { try { localStorage.setItem(a, d); } catch { /* özel kip */ } };
 
+// Servis `zaman`ı epoch saniye (sayı) yazar; eski/sahte kayıtlarda ISO metin olabilir.
+const zamanMs = (z) => (typeof z === "number" ? z * 1000 : typeof z === "string" ? Date.parse(z) || null : null);
+
+// ---- açık oturumlar: her açık sohbet canlı bir CLI sürecidir. En çok ACIK_SINIR tanesi açık tutulur; en eskisi
+// (tur sürmüyorsa) kapatılır. Kapalı oturum ilk gönderimde yeniden açılır (sohbetAc → hazirla).
+const ACIK_SINIR = 3;
+let acikSira = []; // [{ oturum, is }], en yeni başta
+function oturumKullanildi(oturum, is) {
+  acikSira = [{ oturum, is }, ...acikSira.filter((a) => a.oturum !== oturum)];
+  if (acikSira.length > ACIK_SINIR) fazlayiKapat();
+}
+async function fazlayiKapat() {
+  for (const aday of acikSira.slice(ACIK_SINIR).reverse()) {
+    if (acikSira.length <= ACIK_SINIR) return;
+    const l = await istek("oturum.liste", { is: aday.is }).catch(() => []);
+    if (l.find((m) => m.kimlik === aday.oturum)?.durum === "calisiyor") continue; // sürmekte olan turu öldürme
+    acikSira = acikSira.filter((a) => a.oturum !== aday.oturum);
+    istek("oturum.kapat", { oturum: aday.oturum }).catch(() => {});
+  }
+}
+dinle("servis.coktu", () => { acikSira = []; }); // servis yeniden başlar: hiçbir oturum açık değil
+
 function degisiklikAc(yol) {
   durumDegistir({ sagPanelAcik: true, sagSekme: "degisiklikler", sagDosya: yol });
   window.dispatchEvent(new CustomEvent("isci:degisiklik-ac", { detail: { yol } }));
@@ -24,6 +46,7 @@ export function sohbetAc(oturum) {
   akis.append(bosYer);
 
   let meta = null;
+  let acik = false; // bu pencerede oturum.ac ile açıldığı doğrulandı mı
   let turde = false;
   let siradaSayisi = 0;
   let turBasi = null;
@@ -42,8 +65,28 @@ export function sohbetAc(oturum) {
   const uyariYeri = h("div.sohbet-uyari-yeri");
   const metinKutusu = h("textarea.sohbet-girdi", { rows: "1", placeholder: "Bir şey yazın… (Enter gönderir, Shift+Enter satır ekler)", "aria-label": "Mesaj", disabled: true });
   const oto = () => { metinKutusu.style.height = "auto"; metinKutusu.style.height = Math.min(metinKutusu.scrollHeight, 200) + "px"; };
+  // Oturum kapalıysa (servis/uygulama yeniden başladı, en eski olarak kapatıldı) kayıtlı model ve modla açar.
+  async function hazirla() {
+    if (!acik) {
+      const m = await istek("oturum.ac", { is: meta?.is || durum.aktifIs, model: meta?.model || "claude", mod: meta?.mod, oturum });
+      meta = { ...meta, ...m };
+      acik = true;
+    }
+    oturumKullanildi(oturum, meta?.is || durum.aktifIs);
+  }
+  // Açık oturum gerektiren istek: kapalıysa önce açar; oturum_kapali gelirse bir kez yeniden açıp dener.
+  async function acikIstek(yontem, params) {
+    await hazirla();
+    try { return await istek(yontem, params); }
+    catch (e) {
+      if (e?.kod !== "oturum_kapali") throw e;
+      acik = false;
+      await hazirla();
+      return istek(yontem, params);
+    }
+  }
   const modelSecici = h("select.model-secici", { "aria-label": "Model", disabled: true, on: { change: async () => {
-    try { await istek("oturum.model", { oturum, model: modelSecici.value }); if (meta) meta.model = modelSecici.value; }
+    try { await acikIstek("oturum.model", { oturum, model: modelSecici.value }); if (meta) meta.model = modelSecici.value; }
     catch (e) { hataTost(e, "Model değiştirilemedi"); if (meta) modelSecici.value = meta.model; }
   } } });
   const modDugmeleri = MODLAR.map(([m, ad]) => h("button.mod-dugme", { type: "button", role: "radio", dataset: { mod: m }, disabled: true,
@@ -72,7 +115,7 @@ export function sohbetAc(oturum) {
     const onceki = meta?.mod;
     modGoster(m);
     try {
-      await istek("oturum.mod", { oturum, mod: m });
+      await acikIstek("oturum.mod", { oturum, mod: m });
       if (meta) meta.mod = m;
       if (m === "otonom" && saklanan(OTONOM_UYARI) !== "1") {
         sakla(OTONOM_UYARI, "1");
@@ -97,7 +140,7 @@ export function sohbetAc(oturum) {
     else { turDurumu(true); turBasi = Date.now(); }
     yapisik = true; alta();
     try {
-      const r = await istek("oturum.gonder", { oturum, metin });
+      const r = await acikIstek("oturum.gonder", { oturum, metin });
       if (r?.durum === "sirada" && !sirada) { siradaSayisi++; el.append(siradaRozeti()); }
       else if (r?.durum !== "sirada" && sirada) { el.querySelector(".sirada-rozet")?.remove(); siradaSayisi = Math.max(0, siradaSayisi - 1); }
     } catch (e) {
@@ -124,7 +167,7 @@ export function sohbetAc(oturum) {
       case "kullanici": {
         if (canli && (yerel.get(o.metin) || 0) > 0) { yerel.set(o.metin, yerel.get(o.metin) - 1); break; }
         akan = null;
-        turBasi = o.zaman ? Date.parse(o.zaman) || null : Date.now();
+        turBasi = o.zaman != null ? zamanMs(o.zaman) : Date.now();
         ekle(kullaniciMesaji(o.metin || ""));
         break;
       }
@@ -164,7 +207,7 @@ export function sohbetAc(oturum) {
         akan = null;
         kilitleOnaylar();
         if (o.durum === "hata" && o.mesaj) ekle(hataSatiri({ mesaj: o.mesaj, hata_turu: o.hata_turu }, { modellereGit: () => window.isciGit?.("ayarlar") }));
-        const zaman = o.zaman ? Date.parse(o.zaman) : Date.now();
+        const zaman = o.zaman != null ? zamanMs(o.zaman) : Date.now();
         ekle(turAyraci({ durum: o.durum, kullanim: o.kullanim, sureMs: turBasi && zaman ? zaman - turBasi : null }));
         if (canli && siradaSayisi > 0) {
           siradaSayisi--;
@@ -197,7 +240,8 @@ export function sohbetAc(oturum) {
         const devam = h("button.dugme.birincil.kucuk", { type: "button", on: { click: async () => {
           devam.disabled = true;
           try {
-            meta = { ...meta, ...(await istek("oturum.ac", { is: durum.aktifIs, model: meta.model, oturum })) };
+            meta = { ...meta, ...(await istek("oturum.ac", { is: durum.aktifIs, model: meta.model, mod: meta.mod, oturum })) };
+            acik = true; oturumKullanildi(oturum, durum.aktifIs);
             serit.remove(); etkinlestir(true);
           } catch (e) { hataTost(e, "Oturum sürdürülemedi"); devam.disabled = false; }
         } } }, "Devam et");
@@ -205,7 +249,17 @@ export function sohbetAc(oturum) {
           h("span", "Bu sohbet yarıda kaldı. Aynı model oturumundan sürdürebilirsiniz."), devam);
         uyariYeri.append(serit);
       }
-      birakCanli = dinle("oturum.olay", (v) => { if (v.oturum === oturum) isle(v.olay, true); });
+      const b1 = dinle("oturum.olay", (v) => { if (v.oturum === oturum) isle(v.olay, true); });
+      // Servis çöktü: süreçler gitti. Tur biter sayılır; sonraki gönderim oturumu yeniden açar.
+      const b2 = dinle("servis.coktu", () => {
+        acik = false;
+        kilitleOnaylar();
+        siradaSayisi = 0;
+        akis.querySelectorAll(".sirada-rozet").forEach((e) => e.remove());
+        if (turde) ekle(hataSatiri({ mesaj: "Servis yeniden başlatıldı; tur yarıda kaldı.", hata_turu: "diger" }, {}));
+        turDurumu(false);
+      });
+      birakCanli = () => { b1(); b2(); };
       yapisik = true; alta();
       etkinlestir(!yarida);
     } catch (e) { hataTost(e, "Sohbet açılamadı"); }
@@ -256,6 +310,7 @@ export const sohbetEkrani = {
       try {
         const is = aktifIsAl();
         const o = await istek("oturum.ac", { is: durum.aktifIs, model: is?.varsayilan_model || "claude", mod: "onayli" });
+        oturumKullanildi(o.kimlik, durum.aktifIs);
         durumDegistir({ aktifOturum: o.kimlik });
       } catch (e) { hataTost(e, "Sohbet açılamadı"); } finally { yeni.disabled = false; }
     }

@@ -332,10 +332,13 @@ const sahteServis = (() => {
 
   const isAl = (k) => isler.find((i) => i.kimlik === k) || (() => { throw new Hata("is_yok", "İş bulunamadı."); })();
   const oturumAl = (k) => oturumlar.get(k) || (() => { throw new Hata("oturum_yok", "Oturum bulunamadı."); })();
+  const acikAl = (k) => { const o = oturumAl(k); if (!o.acik) throw new Hata("oturum_kapali", "Oturum açık değil."); return o; };
   const meta = (o) => ({ kimlik: o.kimlik, is: o.is, model: o.model, mod: o.mod, baslik: o.baslik, olusturma: o.olusturma, durum: o.durum, model_oturumu: o.model_oturumu });
 
+  // Gerçek servis gibi: `zaman` epoch saniye (ondalıklı).
+  const zamanSn = () => Math.round(Date.now()) / 1000;
   const yayin = (o, ev) => {
-    o.olaylar.push({ zaman: iso(simdiSn()), ...ev });
+    o.olaylar.push({ zaman: zamanSn(), ...ev });
     olay("oturum.olay", { oturum: o.kimlik, olay: ev });
   };
   const sirala = (o, adimlar) => {
@@ -347,11 +350,13 @@ const sahteServis = (() => {
     o.turde = true;
     o.durum = "calisiyor";
     o.baslik = o.baslik || metin.slice(0, 48);
-    o.olaylar.push({ zaman: iso(simdiSn()), tur: "kullanici", metin });
+    o.olaylar.push({ zaman: zamanSn(), tur: "kullanici", metin });
     const yazan = /yaz|oluştur|kaydet|dosya/i.test(metin);
     const gerekenOnay = yazan && o.mod === "onayli";
     const kimlik = "a" + rastgele();
-    const arac = (durum) => ({ tur: "arac", kimlik, ad: "yaz", ozet: "merhaba.txt dosyası oluşturuluyor", durum, dosyalar: ["merhaba.txt"] });
+    // Gerçek servis gibi: sürücünün mutlak yolu girdide kalır; ozet/dosyalar iş klasörüne göre göreli.
+    const mutlak = isAl(o.is).klasor + "/merhaba.txt";
+    const arac = (durum) => ({ tur: "arac", kimlik, ad: "yaz", ozet: "merhaba.txt", durum, girdi: { file_path: mutlak, content: "Merhaba dünya" }, dosyalar: ["merhaba.txt"] });
     const bitir = (yanit) => {
       yayin(o, { tur: "metin", metin: yanit, asama: "yanit" });
       o.turde = false;
@@ -381,8 +386,8 @@ const sahteServis = (() => {
       if (gerekenOnay) {
         adimlar.push([150, () => {
           o.bekleyenOnay = { kimlik: "o" + rastgele(), cevap: null, arac: arac("bitti") };
-          yayin(o, { tur: "onay_iste", kimlik: o.bekleyenOnay.kimlik, ad: "yaz", ozet: "merhaba.txt oluşturulsun mu?",
-            ayrinti: "merhaba.txt\n+ Merhaba dünya", secenekler: ["izin", "oturum_boyu", "red"] });
+          yayin(o, { tur: "onay_iste", kimlik: o.bekleyenOnay.kimlik, ad: "yaz", ozet: "merhaba.txt",
+            ayrinti: { file_path: mutlak, content: "Merhaba dünya" }, yollar: [mutlak], secenekler: ["izin", "oturum_boyu", "red"] });
         }]);
       } else {
         adimlar.push([200, () => { dosyaYaz(o); yayin(o, arac("bitti")); }]);
@@ -426,16 +431,23 @@ const sahteServis = (() => {
     "is.guncelle": ({ kimlik, ...alan }) => Object.assign(isAl(kimlik), alan),
     "is.kaldir": ({ kimlik }) => { isler.splice(isler.indexOf(isAl(kimlik)), 1); return null; },
     "oturum.liste": ({ is }) => [...oturumlar.values()].filter((o) => o.is === is).map(meta),
-    "oturum.ac": ({ is, model, mod = "onayli", oturum }) => {
+    // Gerçek servis gibi: kapalı (sürücüsüz) oturuma gönderim/mod/model `oturum_kapali` verir; `ac` mod
+    // verilmezse kayıtlı modu kullanır, açık oturumda olduğu gibi döner.
+    "oturum.ac": ({ is, model, mod, oturum }) => {
       isAl(is);
-      if (oturum) { const o = oturumAl(oturum); o.durum = o.durum === "yarida" ? "bos" : o.durum; return meta(o); }
-      const o = { kimlik: "o-" + rastgele(), is, model, mod, baslik: "", olusturma: iso(simdiSn()), durum: "bos", model_oturumu: "mu-" + rastgele(),
-        olaylar: [], kuyruk: [], turde: false, zamanlayicilar: [], bekleyenOnay: null };
+      if (oturum) {
+        const o = oturumAl(oturum);
+        if (!o.acik) { o.model = model || o.model; o.mod = mod || o.mod; o.acik = true; }
+        o.durum = o.durum === "yarida" ? "bos" : o.durum;
+        return meta(o);
+      }
+      const o = { kimlik: "o-" + rastgele(), is, model, mod: mod || "onayli", baslik: "", olusturma: iso(simdiSn()), durum: "bos", model_oturumu: "mu-" + rastgele(),
+        olaylar: [], kuyruk: [], turde: false, zamanlayicilar: [], bekleyenOnay: null, acik: true };
       oturumlar.set(o.kimlik, o);
       return meta(o);
     },
     "oturum.gonder": ({ oturum, metin }) => {
-      const o = oturumAl(oturum);
+      const o = acikAl(oturum);
       if (o.turde) { o.kuyruk.push(metin); return { durum: "sirada" }; }
       turBaslat(o, metin);
       return { durum: "gonderildi" };
@@ -448,10 +460,16 @@ const sahteServis = (() => {
       yayin(o, { tur: "tur_bitti", durum: "durduruldu" });
       return null;
     },
-    "oturum.mod": ({ oturum, mod }) => { oturumAl(oturum).mod = mod; return { mod }; },
-    "oturum.model": ({ oturum, model }) => { oturumAl(oturum).model = model; return { model }; },
+    "oturum.mod": ({ oturum, mod }) => { acikAl(oturum).mod = mod; return { mod }; },
+    "oturum.model": ({ oturum, model }) => { acikAl(oturum).model = model; return { model }; },
     "oturum.olaylar": ({ oturum }) => oturumAl(oturum).olaylar.filter((e) => e.tur !== "metin_parca"),
-    "oturum.kapat": ({ oturum }) => { const o = oturumAl(oturum); o.zamanlayicilar.forEach(clearTimeout); oturumlar.delete(oturum); return null; },
+    "oturum.kapat": ({ oturum }) => {
+      const o = oturumAl(oturum);
+      o.zamanlayicilar.forEach(clearTimeout);
+      o.acik = false; o.turde = false; o.kuyruk = []; o.bekleyenOnay = null;
+      if (o.durum === "calisiyor") o.durum = "bitti";
+      return null;
+    },
     "onay.ver": ({ oturum, onay, karar }) => {
       const o = oturumAl(oturum);
       const b = o.bekleyenOnay;

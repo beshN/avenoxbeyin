@@ -85,6 +85,12 @@ try {
   kontrol("galeri sayacı 2/2 ve ◀ ▶ var", (await sayfa.locator("#sag .galeri .not").textContent()) === "2/2" && (await sayfa.locator('#sag [aria-label="Önceki"]').count()) === 1);
   await sayfa.click('#sag [aria-label="Sonraki"]');
   kontrol("▶ ilk dosyaya döner (1/2)", (await sayfa.locator("#sag .galeri .not").textContent()) === "1/2");
+  // iş klasörü dışındaki yol (servis mutlak bırakıp klasor_disi ile işaretler) galeriye eklenmez
+  await olayYolla({ oturum: "o-deneme", olay: { tur: "arac", kimlik: "g3", ad: "yaz", ozet: "/tmp/dis.png", durum: "bitti",
+    dosyalar: ["/tmp/dis.png"], klasor_disi: ["/tmp/dis.png"] } });
+  await sayfa.waitForTimeout(300);
+  kontrol("klasör dışı yol galeriye eklenmez", (await sayfa.locator("#sag .galeri .not").textContent()) === "1/2",
+    await sayfa.locator("#sag .galeri .not").textContent());
   await sayfa.screenshot({ path: path.join(cikti, "panel-uretim.png") });
 
   // ---- 2. kod işi: sihirbaz, Beyin elle komutu, Değişiklikler, Geri al

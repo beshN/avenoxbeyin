@@ -194,8 +194,11 @@ export function onizlemePaneli(is_) {
         if (eski) Object.assign(eski, yeni); else kayit.komutlar.push(yeni);
         if (sekme === "terminal") govdeCiz();
       }
-      if (ev.durum === "bitti" && ev.dosyalar?.length) {
-        if (is_.tur === "uretim") { for (const d of ev.dosyalar) ekleUretilen(kayit, d); sekmeGit("onizleme"); }
+      // Servis yolları iş klasörüne göre göreli verir; klasör dışındakiler mutlak kalır ve `klasor_disi`dedir.
+      const dis = new Set(ev.klasor_disi || []);
+      const icerdekiler = (ev.dosyalar || []).filter((d) => !dis.has(d));
+      if (ev.durum === "bitti" && icerdekiler.length) {
+        if (is_.tur === "uretim") { for (const d of icerdekiler) ekleUretilen(kayit, d); sekmeGit("onizleme"); }
         else sekmeGit("degisiklik");
       }
     } else if (ev.tur === "tur_bitti" && sekme === "degisiklik") degisiklikCiz(govde);

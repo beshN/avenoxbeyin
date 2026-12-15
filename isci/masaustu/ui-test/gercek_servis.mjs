@@ -130,9 +130,13 @@ try {
   await sayfa.waitForSelector(".ak-onay [data-karar]", { timeout: 20000 });
   kontrol("gerçek onay kartı geldi (3 seçenek)", (await sayfa.locator(".ak-onay [data-karar]").count()) >= 2,
     String(await sayfa.locator(".ak-onay [data-karar]").count()));
+  const onayAyrinti = await sayfa.locator(".ak-onay .onay-ayrinti").first().textContent().catch(() => "");
+  kontrol("gerçek onay kartı onaylanan komutu gösterir", onayAyrinti.includes("$ echo selam > merhaba.txt"), onayAyrinti);
   await sayfa.click('.ak-onay [data-karar="izin"]');
   await sayfa.waitForSelector(".ak-onay.cevaplandi", { timeout: 5000 });
   await sayfa.waitForSelector(".tur-ayraci", { timeout: 20000 });
+  const ayracMetni = await sayfa.locator(".tur-ayraci-metin").first().textContent();
+  kontrol("tur ayracında süre (epoch zaman)", /\d+(,\d)? sn/.test(ayracMetni), ayracMetni);
   kontrol("tur bitti (ayraç)", true);
   kontrol("tur sonunda Durdur gizli", await sayfa.locator(".durdur").isHidden());
   kontrol("model yanıtı görünür", (await sayfa.locator(".ak-model").count()) >= 1);
@@ -172,6 +176,20 @@ try {
   kontrol("geçmiş (oturum.olaylar): onay kartı kilitli", true);
   kontrol("geçmiş: kullanıcı mesajı bozulmadan", (await sayfa.locator(".ak-kullanici .kullanici-metin").first().textContent()) === mesaj);
   kontrol("geçmiş: tur ayracı var", (await sayfa.locator(".tur-ayraci").count()) >= 1);
+  const gecmisAyrac = await sayfa.locator(".tur-ayraci-metin").first().textContent();
+  kontrol("geçmiş: tur süresi gerçek kayıttan (epoch saniye) hesaplanır", /\d+(,\d)? sn/.test(gecmisAyrac), gecmisAyrac);
+
+  // ---- 6. yeniden başlatılmış servis (sürücü kapalı): gönderim oturumu kayıtlı modla açar
+  await sayfa.evaluate(async (o) => { const { istek } = await import("./js/servis.js"); await istek("oturum.kapat", { oturum: o }); }, oturum);
+  await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
+  await sayfa.locator(".sohbet-girdi").fill("ikinci tur");
+  await sayfa.locator(".sohbet-girdi").press("Enter");
+  await sayfa.waitForSelector(".ak-onay:not(.cevaplandi) [data-karar=\"izin\"]", { timeout: 20000 }).catch(() => {});
+  await sayfa.locator(".ak-onay:not(.cevaplandi) [data-karar=\"izin\"]").first().click().catch(() => {});
+  await sayfa.waitForFunction(() => document.querySelectorAll(".tur-ayraci").length >= 2, null, { timeout: 20000 }).catch(() => {});
+  kontrol("kapalı oturuma gönderim hatasız ikinci turu tamamlar", (await sayfa.locator(".tur-ayraci").count()) >= 2
+    && (await sayfa.locator(".tost").filter({ hasText: "gönderilemedi" }).count()) === 0,
+    String(await sayfa.locator(".tur-ayraci").count()));
 
   await sayfa.screenshot({ path: path.join(cikti, "gercek_servis.png") });
   kontrol("konsolda hata yok", hatalar.length === 0, hatalar.join(" | "));

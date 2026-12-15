@@ -37,9 +37,14 @@ try {
   // Test köprüsü: mock servise olay enjekte edebilmek için istemcinin dinleyicisini yakala.
   await sayfa.addInitScript(() => {
     let v;
+    window.__yontemler = [];
     Object.defineProperty(window, "sahteServis", { configurable: true, get: () => v, set: (x) => {
       const d = x.dinle;
+      const g = x.gonder;
       x.dinle = (fn) => { window.__alici = fn; return d.call(x, fn); };
+      // __yut: sıradaki istek yanıtsız kalır (çökme anındaki bekleyen istek).
+      x.gonder = (satir) => { const m = JSON.parse(satir); window.__yontemler.push({ yontem: m.yontem, params: m.params });
+        if (window.__yut) { window.__yut = false; return; } return g.call(x, satir); };
       v = x;
     } });
   });
@@ -95,6 +100,8 @@ try {
 
   kontrol("araç satırı görünür", (await sayfa.locator(".ak-arac").count()) >= 1);
   kontrol("onay kartında 3 düğme", (await sayfa.locator(".ak-onay [data-karar]").count()) === 3);
+  const ayrinti = await sayfa.locator(".ak-onay .onay-ayrinti").first().textContent().catch(() => "");
+  kontrol("onay kartı neyin onaylandığını gösterir (yol + içerik)", /\/merhaba\.txt/.test(ayrinti) && /Merhaba dünya/.test(ayrinti), ayrinti);
   await sayfa.click('.ak-onay [data-karar="izin"]');
   await sayfa.waitForSelector(".ak-onay.cevaplandi", { timeout: 3000 });
   kontrol("onay sonrası düğmeler kilitli", (await sayfa.locator(".ak-onay [data-karar]:not([disabled])").count()) === 0);
@@ -126,6 +133,17 @@ try {
   kontrol("markdown: başlık, liste, kod, kalın, bağlantı", (await son.locator("h2").count()) === 1 && (await son.locator("li").count()) === 2
     && (await son.locator("pre code").count()) === 1 && (await son.locator("strong").count()) === 1 && (await son.locator('a[href="https://example.com/"]').count()) === 1);
   kontrol("javascript: bağlantısı çizilmez", (await son.locator('a[href^="javascript"]').count()) === 0);
+
+  // onay ayrıntısı sözlük: nitelik sanılmaz, kart çizilir, komut görünür (geçersiz anahtar dahil)
+  await sayfa.evaluate((o) => {
+    window.__alici(JSON.stringify({ olay: "oturum.olay", veri: { oturum: o, olay: { tur: "onay_iste", kimlik: "oz-x", ad: "komut",
+      ozet: "rm -rf ~/Belgeler", komut: "rm -rf ~/Belgeler", ayrinti: { "geçersiz anahtar!": 1, CommandLine: "rm -rf ~/Belgeler", toolSummary: "ls" },
+      secenekler: ["izin", "red"] } } }));
+  }, oturum);
+  await sayfa.waitForSelector('.ak-onay[data-kimlik="oz-x"]', { timeout: 3000 }).catch(() => {});
+  const komutKarti = await sayfa.locator('.ak-onay[data-kimlik="oz-x"] .onay-ayrinti').textContent().catch(() => "");
+  kontrol("sözlük ayrıntılı onay kartı çizilir, komutu gösterir", /rm -rf ~\/Belgeler/.test(komutKarti), komutKarti);
+  await sayfa.evaluate((o) => window.__alici(JSON.stringify({ olay: "oturum.olay", veri: { oturum: o, olay: { tur: "tur_bitti", durum: "durduruldu" } } })), oturum);
 
   // hata satırı: giriş gerekli → yönlendirme düğmesi
   await sayfa.evaluate((o) => {
@@ -165,6 +183,62 @@ try {
   }));
   kontrol("geçmiş: kullanıcı mesajları çizilir", gecmis.kullanici.includes("merhaba.txt dosyasını oluştur İş 🎬") && gecmis.kullanici.includes("ikinci mesaj"), JSON.stringify(gecmis));
   kontrol("geçmiş: onay kartı kilitli, yanıt metni var", gecmis.onaylarKilitli && gecmis.model, JSON.stringify(gecmis));
+  const gecmisAyrac = await sayfa.locator(".tur-ayraci-metin").first().textContent();
+  kontrol("geçmiş: tur süresi (epoch saniye zaman) gösterilir", /\d+(,\d)? sn/.test(gecmisAyrac), gecmisAyrac);
+
+  // ---- oturum yaşam döngüsü: en çok 3 açık sohbet, kapalıya gönderimde önce oturum.ac (kayıtlı modla)
+  for (let i = 0; i < 3; i++) {
+    const once = await sayfa.locator(".sohbet").getAttribute("data-oturum");
+    await sayfa.click(".sohbet-ust .dugme.birincil");
+    await sayfa.waitForFunction((o) => document.querySelector(".sohbet")?.dataset.oturum !== o, once, { timeout: 3000 });
+    await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
+  }
+  await sayfa.waitForFunction((o) => window.__yontemler.some((c) => c.yontem === "oturum.kapat" && c.params.oturum === o), oturum, { timeout: 3000 }).catch(() => {});
+  kontrol("4. sohbette en eski sohbet kapatılır (oturum.kapat)", await sayfa.evaluate((o) => window.__yontemler.some((c) => c.yontem === "oturum.kapat" && c.params.oturum === o), oturum));
+  await sayfa.click(".sohbet-ust .sohbet-liste-sarmal > .dugme");
+  await sayfa.click(`.sohbet-liste [data-oturum="${oturum}"]`);
+  await sayfa.waitForFunction((o) => document.querySelector(".sohbet")?.dataset.oturum === o, oturum, { timeout: 5000 });
+  await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
+  const n0 = await sayfa.evaluate(() => window.__yontemler.length);
+  await kutu.fill("kapalı oturuma mesaj");
+  await kutu.press("Enter");
+  await sayfa.waitForFunction(() => document.querySelectorAll(".tur-ayraci").length >= 4, null, { timeout: 8000 }).catch(() => {});
+  const sonra = await sayfa.evaluate((n) => window.__yontemler.slice(n).map((c) => c.yontem + (c.params.mod ? ":" + c.params.mod : "")), n0);
+  kontrol("kapalı oturuma gönderim: önce oturum.ac (kayıtlı mod), sonra gonder; hata yok",
+    sonra.indexOf("oturum.ac:otonom") >= 0 && sonra.indexOf("oturum.ac:otonom") < sonra.indexOf("oturum.gonder")
+    && (await sayfa.locator(".tost.hata, .tost").filter({ hasText: "gönderilemedi" }).count()) === 0, JSON.stringify(sonra));
+
+  // ---- servis çöktü: bekleyen istek hemen reddedilir; sonraki gönderim oturumu yeniden açar
+  const coktu = await sayfa.evaluate(async () => {
+    const { istek } = await import("./js/servis.js");
+    window.__yut = true;
+    const t0 = Date.now();
+    const p = istek("servis.ping").then(() => "cozuldu", (e) => e.kod);
+    setTimeout(() => window.__alici(JSON.stringify({ olay: "servis.coktu", veri: { stderr: "x" } })), 50);
+    return { kod: await Promise.race([p, new Promise((r) => setTimeout(() => r("askida"), 2000))]), ms: Date.now() - t0 };
+  });
+  kontrol("servis.coktu bekleyen isteği reddeder", coktu.kod === "servis_coktu", JSON.stringify(coktu));
+  const n1 = await sayfa.evaluate(() => window.__yontemler.length);
+  await kutu.fill("çöküş sonrası");
+  await kutu.press("Enter");
+  await sayfa.waitForFunction((n) => window.__yontemler.slice(n).some((c) => c.yontem === "oturum.gonder"), n1, { timeout: 5000 }).catch(() => {});
+  const cokusSonra = await sayfa.evaluate((n) => window.__yontemler.slice(n).map((c) => c.yontem), n1);
+  kontrol("çöküş sonrası gönderimde önce oturum.ac", cokusSonra[0] === "oturum.ac" && cokusSonra.includes("oturum.gonder"), JSON.stringify(cokusSonra));
+
+  // ---- Tauri taşıması: listen() kaydı bitmeden invoke edilen ilk isteğin yanıtı kaybolmaz
+  const t = await baglam.newPage();
+  await t.goto(adres.replace("index.html", "yok.html"));
+  const ilk = await t.evaluate(async () => {
+    let dinleyici = null;
+    window.__TAURI__ = {
+      core: { invoke: async (_ad, { satir }) => { const m = JSON.parse(satir); setTimeout(() => dinleyici?.({ payload: JSON.stringify({ id: m.id, sonuc: "pong" }) }), 0); } },
+      event: { listen: (_ad, fn) => new Promise((r) => setTimeout(() => { dinleyici = fn; r(() => {}); }, 150)) },
+    };
+    const { istek } = await import("./js/servis.js?tauri");
+    return Promise.race([istek("servis.ping"), new Promise((r) => setTimeout(() => r("kayboldu"), 1500))]);
+  });
+  kontrol("ilk istek yanıtı listen() hazır olmadan kaybolmaz", ilk === "pong", String(ilk));
+  await t.close();
 
   await sayfa.screenshot({ path: path.join(cikti, "sohbet.png") });
   kontrol("konsolda hata yok", hatalar.length === 0, hatalar.join(" | "));

@@ -29,14 +29,25 @@ function tasimaBul() {
   } else {
     throw new ServisHatasi("Servis kullanılamıyor.", "servis_yok");
   }
-  tasima.dinle(satirAl);
+  // Tauri'de listen() eşzamansızdır: kayıt bitmeden gönderilen isteğin yanıtı kaybolur. İstekler bunu bekler.
+  tasima.hazir = Promise.resolve(tasima.dinle(satirAl)).catch((e) => console.error("servis dinleyicisi", e));
   return tasima;
+}
+
+// Servis süreci çöktü (Rust yeniden başlatır): bekleyen istekler yanıt alamaz, hemen reddedilir.
+function bekleyenleriReddet(mesaj, kod) {
+  for (const [id, b] of [...bekleyenler]) {
+    bekleyenler.delete(id);
+    clearTimeout(b.zaman);
+    b.red(new ServisHatasi(mesaj, kod));
+  }
 }
 
 function satirAl(satir) {
   let m;
   try { m = JSON.parse(satir); } catch { return; }
   if (m && m.olay) {
+    if (m.olay === "servis.coktu") bekleyenleriReddet("Servis beklenmedik şekilde kapandı; yeniden başlatılıyor.", "servis_coktu");
     for (const fn of [...(dinleyiciler.get(m.olay) || [])]) {
       try { fn(m.veri || {}); } catch (e) { console.error("olay dinleyicisi", m.olay, e); }
     }
@@ -60,7 +71,8 @@ export function istek(yontem, params = {}) {
       red(new ServisHatasi(`${yontem} zaman aşımına uğradı.`, "zaman_asimi"));
     }, ZAMAN_ASIMI_MS);
     bekleyenler.set(id, { coz, red, zaman });
-    Promise.resolve(t.gonder(JSON.stringify({ id, yontem, params }))).catch((e) => {
+    Promise.resolve(t.hazir).then(() => t.gonder(JSON.stringify({ id, yontem, params }))).catch((e) => {
+      if (!bekleyenler.has(id)) return;
       bekleyenler.delete(id);
       clearTimeout(zaman);
       red(new ServisHatasi(typeof e === "string" ? e : e?.message || "Servise ulaşılamadı.", "servis_yok"));

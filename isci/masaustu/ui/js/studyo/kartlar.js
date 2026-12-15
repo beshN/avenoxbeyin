@@ -125,9 +125,41 @@ export function aracSatiri(olay, { dosyaAc } = {}) {
   return kok;
 }
 
+// Onay ayrıntısı: sürücünün girdi sözlüğünden okunur metin (komut, yol, içerik/fark önizlemesi).
+// Sözlük asla h()'ye çocuk olarak verilmez (nitelik sanılır; geçersiz anahtar kartı düşürür).
+const ONIZLEME_SINIRI = 4000;
+function kisalt(m) { return m.length > ONIZLEME_SINIRI ? m.slice(0, ONIZLEME_SINIRI) + "\n… (kısaltıldı)" : m; }
+export function onayAyrintiMetni(olay) {
+  const a = olay?.ayrinti;
+  if (a == null || a === "") return "";
+  if (typeof a !== "object") return kisalt(String(a));
+  const al = (...adlar) => { for (const k of adlar) if (typeof a[k] === "string" && a[k]) return a[k]; return null; };
+  const satirla = (m, on) => m.split("\n").map((s) => on + s).join("\n");
+  const parca = [];
+  const komut = (typeof olay.komut === "string" && olay.komut) || al("command", "CommandLine");
+  if (komut) parca.push("$ " + komut);
+  const yol = al("file_path", "notebook_path", "path", "AbsolutePath", "TargetFile");
+  if (yol) parca.push(yol);
+  else if (Array.isArray(olay.yollar) && olay.yollar.length) parca.push(olay.yollar.join("\n"));
+  const eski = al("old_string"), yeni = al("new_string");
+  if (eski) parca.push(satirla(eski, "- "));
+  if (yeni) parca.push(satirla(yeni, "+ "));
+  if (Array.isArray(a.edits)) for (const e of a.edits) {
+    if (typeof e?.old_string === "string") parca.push(satirla(e.old_string, "- "));
+    if (typeof e?.new_string === "string") parca.push(satirla(e.new_string, "+ "));
+  }
+  const icerik = al("content", "CodeContent", "ReplacementContent", "new_source");
+  if (icerik) parca.push(icerik);
+  if (!parca.length) {
+    try { return kisalt(JSON.stringify(a, null, 2)); } catch { return ""; }
+  }
+  return kisalt(parca.join("\n\n"));
+}
+
 // Cevaplanınca düğmeler kilitlenir, seçilen yazılır.
 export function onayKarti(olay, { cevapla } = {}) {
   const kok = h("div.ak-oge.ak-onay", { dataset: { oge: "onay", kimlik: olay.kimlik }, role: "group", "aria-label": "Onay isteği" });
+  const ayrinti = onayAyrintiMetni(olay);
   const durumYeri = h("div.onay-sonuc", { hidden: true });
   const dugmeler = [];
   const kilitle = (karar) => {
@@ -155,7 +187,7 @@ export function onayKarti(olay, { cevapla } = {}) {
   kok.append(
     h("div.onay-ust", h("span.onay-ikon", ikon("bilgi")), h("strong", "Onay gerekiyor"), h("span.arac-ad", ARAC_AD[olay.ad] || "")),
     h("div.onay-ozet", olay.ozet || ""),
-    olay.ayrinti ? h("pre.onay-ayrinti", olay.ayrinti) : null,
+    ayrinti ? h("pre.onay-ayrinti", ayrinti) : null,
     h("div.onay-alt", ...dugmeler, durumYeri));
   kok.kilitle = kilitle;
   return kok;
