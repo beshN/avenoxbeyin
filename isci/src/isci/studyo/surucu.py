@@ -1,0 +1,72 @@
+"""Sürücü tabanı: her modelin (Claude, Codex, agy) ortak arayüzü, hata sınıfı ve fabrika."""
+import re
+from typing import Callable
+
+MODLAR = ("plan", "onayli", "otonom")
+MODELLER = ("claude", "codex", "agy")
+
+
+class SurucuHatasi(Exception):
+    def __init__(self, hata_turu: str, mesaj: str):
+        super().__init__(mesaj)
+        self.hata_turu = hata_turu
+        self.mesaj = mesaj
+
+
+# Sıra önemli: ilk eşleşen kazanır.
+_HATA_KALIPLARI = (
+    (re.compile(r"rate.?limit|usage limit|quota|429", re.I), "kota"),
+    (re.compile(r"login|auth|401|403|not logged", re.I), "giris"),
+    (re.compile(r"ENOTFOUND|ECONN|network|timed out", re.I), "ag"),
+)
+
+
+def hata_siniflandir(metin: str) -> str:
+    """CLI hata/stderr metnini hata_turu'ne çevirir: kota, giris, ag, diger."""
+    metin = metin or ""
+    for kalip, tur in _HATA_KALIPLARI:
+        if kalip.search(metin):
+            return tur
+    return "diger"
+
+
+class Surucu:
+    def __init__(self, *, cwd: str, mod: str, onsoz: str, olay: Callable[[dict], None],
+                 model: str | None = None, devam: str | None = None, mcp: dict | None = None,
+                 argv: list | None = None):
+        if mod not in MODLAR:
+            raise ValueError(f"geçersiz mod: {mod!r} (olabilir: {MODLAR})")
+        self.cwd = cwd
+        self.mod = mod
+        self.onsoz = onsoz
+        self.olay = olay
+        self.model = model
+        self.devam = devam
+        self.mcp = mcp
+        self.argv = argv
+
+    def baslat(self) -> None:
+        raise NotImplementedError
+
+    def gonder(self, metin: str) -> None:
+        raise NotImplementedError
+
+    def onay_cevapla(self, kimlik: str, karar: str) -> None:
+        raise NotImplementedError
+
+    def durdur(self) -> None:
+        raise NotImplementedError
+
+    def mod_degistir(self, mod: str) -> None:
+        raise NotImplementedError
+
+    def kapat(self) -> None:
+        raise NotImplementedError
+
+
+def surucu_olustur(model: str, **kw) -> Surucu:
+    if model not in MODELLER:
+        raise ValueError(f"bilinmeyen model: {model!r} (olabilir: {MODELLER})")
+    import importlib
+    modul = importlib.import_module(f"studyo.surucu_{model}")  # Task 3-5'te eklenir
+    return modul.SURUCU(**kw)
