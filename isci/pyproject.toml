@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "isci"
+version = "3.0.0"
+description = "Claude Code, Codex ve Antigravity'yi birbirine alt ajan olarak veren orkestratör: hazır ajanlar, MCP sunucusu, masaüstü uygulaması."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = []
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Environment :: Console",
+  "Topic :: Software Development",
+]
+
+[project.scripts]
+isci = "isci:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["isci", "isci.studyo"]
+
+[tool.setuptools.package-data]
+isci = ["*.json", "ajanlar/*.md"]

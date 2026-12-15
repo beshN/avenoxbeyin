@@ -1,0 +1,176 @@
+name: İşçi (CLI testleri ve masaüstü paketleri)
+
+# Testler: her push/PR'da (isci/ değiştiyse) Linux, macOS ve Windows'ta; Linux'ta ayrıca Rust (`cargo test`) ve
+# arayüz duman testleri (Playwright: tüm ui-test/duman*.mjs + gercek_servis.mjs).
+# Masaüstü paketleri: `isci-v*` etiketinde (taslak GitHub sürümü oluşturur) ya da elle (workflow_dispatch);
+# Windows (.msi + .exe), macOS (arm64 ve Intel .dmg), Linux (.deb + .AppImage). İmza anahtarı secret'ları
+# tanımlıysa imzalanır, değilse imzasız paket üretilir (bkz. isci/masaustu/README.md).
+on:
+  push:
+    branches: ['**']
+    tags: ['isci-v*']
+    paths: ['isci/**', '.github/workflows/isci.yml']
+  pull_request:
+    paths: ['isci/**', '.github/workflows/isci.yml']
+  workflow_dispatch:
+    inputs:
+      paketle:
+        description: 'Masaüstü paketlerini derle'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ['3.11', '3.13']
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Birim testleri
+        working-directory: isci
+        run: python -m unittest discover -s tests -t . -v
+      - name: Ajan profilleri geçerli
+        working-directory: isci
+        env:
+          PYTHONPATH: src
+        run: python -m isci ajan denetle
+      - name: Paket kurulur ve komut çalışır
+        working-directory: isci
+        shell: bash
+        run: |
+          python -m pip install --quiet .
+          isci --version
+          isci ajan liste
+          isci ajan aktar --istemci hepsi --json > /dev/null
+
+  rust:
+    name: masaüstü Rust testleri (ubuntu)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      - name: Linux bağımlılıkları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev libxdo-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: isci/masaustu/src-tauri -> target
+      - name: cargo test
+        working-directory: isci/masaustu/src-tauri
+        run: cargo test
+
+  arayuz:
+    name: arayüz duman testleri (ubuntu, Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      # Node çalıştırıcıda hazır; Playwright yalnız bu iş için (package.json'a eklenmez).
+      - name: Playwright (chromium) ve ffmpeg
+        working-directory: isci/masaustu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Duman testleri (mock servis) ve gerçek servis testi
+        working-directory: isci/masaustu
+        shell: bash
+        run: |
+          git config --global user.email ci@ornek.invalid
+          git config --global user.name ci
+          for f in ui-test/duman*.mjs ui-test/gercek_servis.mjs; do
+            echo "::group::$f"
+            node "$f" || { echo "::error::$f başarısız"; exit 1; }
+            echo "::endgroup::"
+          done
+
+  masaustu:
+    name: masaüstü (${{ matrix.ad }})
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/isci-v') || (github.event_name == 'workflow_dispatch' && inputs.paketle)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ad: macOS arm64, os: macos-latest, hedef: aarch64-apple-darwin }
+          - { ad: macOS Intel, os: macos-15-intel, hedef: x86_64-apple-darwin }
+          - { ad: Windows x64, os: windows-latest, hedef: x86_64-pc-windows-msvc }
+          - { ad: Linux x64, os: ubuntu-22.04, hedef: x86_64-unknown-linux-gnu }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      - name: Linux bağımlılıkları
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev libxdo-dev patchelf
+      # Bu iki eylem etiketle sabitlendi; güvenlik için commit SHA'sına sabitlemeniz önerilir.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.hedef }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: isci/masaustu/src-tauri -> target
+      - name: Gömülü Python (python-build-standalone)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python isci/araclar/python_hazirla.py --hedef ${{ matrix.hedef }}
+      - name: Tauri CLI
+        working-directory: isci/masaustu
+        run: npm ci
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: isci/masaustu
+          tauriScript: npx tauri
+          args: --target ${{ matrix.hedef }} --config src-tauri/tauri.python.json
+          uploadWorkflowArtifacts: true
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: 'İşçi ${{ github.ref_name }}'
+          releaseBody: 'Windows: .msi ya da -setup.exe. macOS: .dmg (Apple Silicon: aarch64, Intel: x64). Linux: .deb ya da .AppImage. İmzasız paketlerin ilk açılışı için isci/masaustu/README.md.'
+          releaseDraft: true

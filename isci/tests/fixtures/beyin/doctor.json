@@ -1,0 +1,445 @@
+{
+ "pending_events": 0,
+ "quarantined_hook_events": 0,
+ "acknowledged_events": 0,
+ "lifecycle": {
+  "codex": {
+   "status": "never_seen",
+   "events": []
+  },
+  "claude": {
+   "status": "never_seen",
+   "events": []
+  },
+  "antigravity": {
+   "status": "never_seen",
+   "events": []
+  },
+  "hermes": {
+   "status": "never_seen",
+   "events": []
+  },
+  "opencode": {
+   "status": "never_seen",
+   "events": []
+  },
+  "omp": {
+   "status": "never_seen",
+   "events": []
+  },
+  "kiro": {
+   "status": "never_seen",
+   "events": []
+  },
+  "pi": {
+   "status": "never_seen",
+   "events": []
+  }
+ },
+ "hook-health.json": null,
+ "hook-error.json": null,
+ "receipt-gaps.json": {
+  "potential_missing_receipts": 0,
+  "no_observed_edit": 0,
+  "receipt_coverage": {
+   "ratio": null,
+   "covered": 0,
+   "total": 0,
+   "missing": 0,
+   "no_observed_edit": 0,
+   "without_prompt": 0,
+   "without_prompt_with_receipt": 0,
+   "missing_no_observed_edit": 0,
+   "last_7d": {
+    "ratio": null,
+    "covered": 0,
+    "total": 0,
+    "missing": 0,
+    "no_observed_edit": 0,
+    "without_prompt": 0,
+    "without_prompt_with_receipt": 0,
+    "missing_no_observed_edit": 0
+   },
+   "last_30d": {
+    "ratio": null,
+    "covered": 0,
+    "total": 0,
+    "missing": 0,
+    "no_observed_edit": 0,
+    "without_prompt": 0,
+    "without_prompt_with_receipt": 0,
+    "missing_no_observed_edit": 0
+   }
+  },
+  "checkpoints": [],
+  "scope_limits": {
+   "missing_prompt_event": "terminal_only; receipt attribution may be incomplete"
+  },
+  "meaning": "Checkpoint without a matching structured receipt; may be trivial or deliberately omitted. No summary inferred."
+ },
+ "hermes_local_context": null,
+ "legacy_external_schedules": "not_inspected; review custom OS/compiler schedules before migration",
+ "scheduled_check": {
+  "status": "never_run"
+ },
+ "hook_paths": {
+  "status": "ok",
+  "checked": 26,
+  "adapters_checked": 4
+ },
+ "learning_review": {
+  "status": "ok",
+  "reviewed": 0,
+  "declared": 0,
+  "with_concept_ref": 0,
+  "missing_label": 0,
+  "empty_label": 0,
+  "pending": 0,
+  "truncated": false
+ },
+ "repeated_rules": [],
+ "tracked_machine_files": {
+  "status": "skipped",
+  "tracked": [],
+  "coverage": "fixed_machine_local_installation_paths",
+  "reason": "not_git_repository"
+ },
+ "state_location": {
+  "effective_state": "/durum",
+  "installed_at_effective_state": true,
+  "pin_status": "present",
+  "pinned_state": "/durum",
+  "pinned_resolves_here_to": "/durum",
+  "pinned_in_package_container": false,
+  "pin_resolves_elsewhere": false,
+  "installed_at_pinned_state": true,
+  "sibling_state_roots": [],
+  "warnings": []
+ },
+ "kept_legacy_runners": [],
+ "excluded_components": [],
+ "katman": {
+  "degisen_yonetilen": [],
+  "skill_ekleri": []
+ },
+ "preferences": {
+  "auto_sync": true,
+  "interval_minutes": 0,
+  "context_mode": "turn",
+  "context_chars": 5000,
+  "secret_filter": false
+ },
+ "note_language": "",
+ "env_overrides": {},
+ "setup_summary": {
+  "profile": "normal",
+  "context_mode": "turn",
+  "context_chars": 5000,
+  "secret_filter": false,
+  "auto_sync": true,
+  "interval_minutes": 0,
+  "warnings": [
+   "Automatic context may reach the configured model provider without secret filtering. Enable with: beyin.py preferences --secret-filter on"
+  ]
+ },
+ "updates": {
+  "status": "unknown"
+ },
+ "secret_filter": {
+  "total": 0,
+  "last_count": 0,
+  "last_at": null
+ },
+ "secrets_redacted": 0,
+ "companion_hygiene": {
+  "status": "ok",
+  "limits": {
+   "Last-Session.md": 3000,
+   "Threads.md": 8000
+  },
+  "limits_file": "ok",
+  "files": {
+   "Core.md": {
+    "chars": 397
+   },
+   "Kurallar.md": {
+    "chars": 539
+   },
+   "Last-Session.md": {
+    "chars": 430,
+    "limit": 3000,
+    "over_limit": false
+   },
+   "Threads.md": {
+    "chars": 82,
+    "limit": 8000,
+    "over_limit": false
+   },
+   "Journal.md": {
+    "chars": 123
+   }
+  },
+  "over_limit": [],
+  "directory": "🔮 850-Companion",
+  "project_directories": [],
+  "projects": []
+ },
+ "companion_sources": {
+  "status": "ok",
+  "directory": "🔮 850-Companion",
+  "identity_missing": false,
+  "missing": []
+ },
+ "companion_rules_opening": {
+  "chars": 539,
+  "share": 539,
+  "clipped": false,
+  "reasons_omitted": false,
+  "status": "ok",
+  "budget": 5000,
+  "harness": "claude",
+  "measurement": "reference_opening",
+  "project_rules_checked": 1,
+  "project_rules_total": 1
+ },
+ "companion_opening": {
+  "status": "ok",
+  "budget": 5000,
+  "harness": "claude",
+  "measurement": "reference_opening",
+  "rendered_chars": 2082,
+  "client_units": 2089,
+  "client_unit": "utf-16",
+  "identity": "Core.md",
+  "identity_warn_share": 400,
+  "files": {
+   "Core.md": {
+    "chars": 397,
+    "share": 397,
+    "clipped": false,
+    "omitted": false,
+    "rendered_chars": 397,
+    "source_chars": 397
+   },
+   "Kurallar.md": {
+    "chars": 539,
+    "share": 539,
+    "clipped": false,
+    "omitted": false,
+    "rendered_chars": 539
+   },
+   "Last-Session.md": {
+    "chars": 430,
+    "share": 430,
+    "clipped": false,
+    "omitted": false,
+    "rendered_chars": 430
+   },
+   "Threads.md": {
+    "chars": 53,
+    "share": 53,
+    "clipped": false,
+    "omitted": false,
+    "rendered_chars": 53
+   },
+   "Journal.md": {
+    "chars": 123,
+    "share": 123,
+    "clipped": false,
+    "omitted": false,
+    "rendered_chars": 123
+   }
+  }
+ },
+ "instruction_references": {
+  "checked_files": 8,
+  "dead_count": 0,
+  "dead": [],
+  "truncated": false
+ },
+ "jev": {
+  "mode": "off",
+  "configured": false
+ },
+ "automatic_model_calls": false,
+ "context_fill": null,
+ "potential_missing_receipts": 0,
+ "receipt_coverage": {
+  "ratio": null,
+  "covered": 0,
+  "total": 0,
+  "missing": 0,
+  "no_observed_edit": 0,
+  "without_prompt": 0,
+  "without_prompt_with_receipt": 0,
+  "missing_no_observed_edit": 0,
+  "last_7d": {
+   "ratio": null,
+   "covered": 0,
+   "total": 0,
+   "missing": 0,
+   "no_observed_edit": 0,
+   "without_prompt": 0,
+   "without_prompt_with_receipt": 0,
+   "missing_no_observed_edit": 0
+  },
+  "last_30d": {
+   "ratio": null,
+   "covered": 0,
+   "total": 0,
+   "missing": 0,
+   "no_observed_edit": 0,
+   "without_prompt": 0,
+   "without_prompt_with_receipt": 0,
+   "missing_no_observed_edit": 0
+  },
+  "hermes_without_terminal": 0
+ },
+ "knowledge_freshness": {
+  "last_distilled_at": null,
+  "days_ago": null,
+  "receipts_since": 0,
+  "total_receipts": 0,
+  "latest_source": null
+ },
+ "instruction_conflicts": [],
+ "skill_conflicts": [],
+ "skill_unmanaged": [],
+ "receipt_view_conflicts": [],
+ "sync_status": "succeeded",
+ "sync_warnings": {
+  "count": 0,
+  "warnings": [],
+  "truncated": false
+ },
+ "task_completion": {
+  "strict_issue_count": 0,
+  "strict_issues": [],
+  "legacy_done_count": 1,
+  "legacy_done": [
+   {
+    "id": "t-ilk",
+    "source": "tasks/ilk-gorev.md"
+   }
+  ],
+  "truncated": false
+ },
+ "validity": {
+  "ignored_rejection_count": 0,
+  "ignored_rejections": [],
+  "rejected_dependent_count": 0,
+  "rejected_dependents": [],
+  "ambiguous_rejected_link_count": 0,
+  "ambiguous_rejected_links": [],
+  "truncated": false
+ },
+ "supersedes": {
+  "dead_count": 0,
+  "dead": [],
+  "truncated": false
+ },
+ "review": {
+  "due_count": 0,
+  "due": [],
+  "invalid_count": 0,
+  "invalid": [],
+  "truncated": false
+ },
+ "boundary": {
+  "status": "attention",
+  "findings": [
+   "no_root_obsidian: vault root has no .obsidian; open this exact folder in Obsidian, not a parent."
+  ],
+  "sensitive_excluded": [],
+  "code_dirs": [],
+  "nested_repositories": [],
+  "backup_artifacts": [],
+  "walk_truncated": false
+ },
+ "closed_tasks": {
+  "closed_count": 0,
+  "closed": [],
+  "truncated": false,
+  "days": 30
+ },
+ "word_cap": {
+  "enabled": false
+ },
+ "promotion": {
+  "enabled": false
+ },
+ "inbox": {
+  "enabled": false
+ },
+ "parallel_sessions": {
+  "enabled": false,
+  "valid": true,
+  "markers": 0,
+  "active": 0
+ },
+ "context_dedupe": {
+  "enabled": false,
+  "valid": true,
+  "sessions": 0
+ },
+ "index_exclusions": {
+  "file": "index.json",
+  "excluded_dirs": [],
+  "status": "none",
+  "always_excluded": [
+   "__pycache__",
+   "node_modules",
+   "receipts"
+  ]
+ },
+ "backup": {
+  "status": "unknown",
+  "backup_verified": false,
+  "remote_configured": false,
+  "guide": "https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/BACKUP.md",
+  "reason": "not_git_repository"
+ },
+ "receipt_line_endings": {
+  "status": "not_applicable",
+  "reason": "vault is not a git work tree"
+ },
+ "state_storage": {
+  "stale_temp_files": 0,
+  "expired_jev_cache": 0,
+  "event_retention": {
+   "days": 30,
+   "per_record": 10
+  },
+  "database_bytes": 159744,
+  "free_bytes": 0,
+  "auto_vacuum": "incremental",
+  "events": 11,
+  "compact_suggested": false,
+  "status": "ok"
+ },
+ "project_scopes": {
+  "status": "absent",
+  "folders": {},
+  "shared_unscoped": false,
+  "missing_folders": [],
+  "duplicate_folders": [],
+  "invalid_entries": [],
+  "warnings": []
+ },
+ "mutation_queue": {
+  "enabled": false
+ },
+ "note_usage": {
+  "tracked": 0,
+  "dead_weight_count": 0,
+  "feedback_totals": {
+   "ok": 0,
+   "wrong": 0,
+   "stale": 0
+  }
+ },
+ "devices": {
+  "enabled": false
+ },
+ "status": "never_seen"
+}

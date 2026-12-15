@@ -1,0 +1,33 @@
+/* Faz 2 eki: Özetle + Yeni sohbet. stil.css değişkenlerini kullanır; açık ve koyu temada aynı kurallar geçerlidir. */
+
+/* sohbet başlığındaki düğme */
+.ozet-dugme { gap: 6px; color: var(--murekkep-2); white-space: nowrap; }
+.ozet-dugme svg { width: 13px; height: 13px; }
+.ozet-dugme[data-durum="calisiyor"] { color: var(--murekkep); opacity: 1; cursor: progress; }
+.ozet-dugme:disabled[data-durum="calisiyor"] { opacity: .9; }
+.ozet-don {
+  width: 11px; height: 11px; flex: none; border-radius: 50%; box-sizing: border-box;
+  border: 1.6px solid var(--cizgi); border-top-color: var(--odak); animation: don .8s linear infinite;
+}
+@media (max-width: 980px) { .ozet-dugme .ozet-etiket { display: none; } .ozet-dugme[data-durum="calisiyor"] .ozet-etiket { display: inline; } }
+
+/* özet penceresi */
+.pencere.ozet-pencere { width: min(660px, calc(100vw - 40px)); max-height: calc(100vh - 12vh - 24px); display: flex; flex-direction: column; }
+.ozet-pencere .pencere-govde { overflow: auto; min-height: 0; flex: 1 1 auto; gap: 12px; }
+.ozet-pencere .pencere-alt { flex: none; }
+.ozet-pencere .pencere-govde p { margin: 0; font-size: 12.5px; }
+.metin-alani.ozet-metin {
+  min-height: 260px; max-height: 52vh; resize: vertical; padding: 12px 14px; font: 13px/1.65 var(--yazi);
+  color: var(--murekkep); background: var(--yuzey-2); border-radius: var(--r);
+}
+.ozet-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--murekkep-3); }
+.ozet-sayac { font-variant-numeric: tabular-nums; flex: none; }
+
+/* eski sohbette özetlendi izi */
+.ak-ozet {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border-radius: var(--r);
+  background: var(--yuzey-2); box-shadow: inset 0 0 0 1px var(--cizgi-2); color: var(--murekkep-2); font-size: 12px;
+}
+.ak-ozet-ikon { display: grid; place-items: center; color: var(--murekkep-3); flex: none; }
+.ak-ozet-ikon svg { width: 13px; height: 13px; }
+.ak-ozet-metin { flex: 1; min-width: 0; }

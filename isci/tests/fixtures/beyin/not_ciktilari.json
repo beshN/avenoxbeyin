@@ -1,0 +1,175 @@
+{
+ "not": "Gerçek Beyin kasasıyla kaydedildi (install_v3.py test kasası). Yollar /kasa olarak maskeli. Mevcut nota tam içerik yazılamaz; hedefli edits gerekir. sha uyuşmazlığı çıkış kodu 2, status=conflict. Düz (frontmatter'sız) notlar context'te bulunmaz.",
+ "kayitlar": [
+  {
+   "adim": "okuma_yok",
+   "args": [
+    "note-read",
+    "🏰 300-Projects/Deneme/Bellek.md"
+   ],
+   "girdi": null,
+   "cikis_kodu": 0,
+   "yanit": {
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "exists": false,
+    "sha256": null,
+    "content": null
+   }
+  },
+  {
+   "adim": "olustur_iskelet_note_edit_null_sha",
+   "args": [
+    "note-edit",
+    "--file",
+    "-"
+   ],
+   "girdi": {
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "expected_sha256": null,
+    "content": "# Bellek\n\n## Kararlar\n\n## Bilgiler\n"
+   },
+   "cikis_kodu": 0,
+   "yanit": {
+    "status": "written",
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "sha256": "4174384241d446ad26da57ace7091c7a51319f28521a5e5d3d9fea47b12f8231",
+    "backup": null
+   }
+  },
+  {
+   "adim": "okuma_var",
+   "args": [
+    "note-read",
+    "🏰 300-Projects/Deneme/Bellek.md"
+   ],
+   "girdi": null,
+   "cikis_kodu": 0,
+   "yanit": {
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "exists": true,
+    "sha256": "4174384241d446ad26da57ace7091c7a51319f28521a5e5d3d9fea47b12f8231",
+    "content": "# Bellek\n\n## Kararlar\n\n## Bilgiler\n"
+   }
+  },
+  {
+   "adim": "tam_icerik_mevcut_nota_reddedilir",
+   "args": [
+    "note-edit",
+    "--file",
+    "-"
+   ],
+   "girdi": {
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "expected_sha256": "4174384241d446ad26da57ace7091c7a51319f28521a5e5d3d9fea47b12f8231",
+    "content": "# Bellek\n\n## Kararlar\n- x\n"
+   },
+   "cikis_kodu": 1,
+   "yanit": {
+    "error": "ValueError",
+    "message": "existing source requires nonempty targeted edits, not content",
+    "status": "error"
+   }
+  },
+  {
+   "adim": "hedefli_duzenleme",
+   "args": [
+    "note-edit",
+    "--file",
+    "-"
+   ],
+   "girdi": {
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "expected_sha256": "4174384241d446ad26da57ace7091c7a51319f28521a5e5d3d9fea47b12f8231",
+    "edits": [
+     {
+      "old": "# Bellek\n\n## Kararlar\n\n## Bilgiler\n",
+      "new": "# Bellek\n\n## Kararlar\n- Deploy cuma yapılmaz\n\n## Bilgiler\n"
+     }
+    ]
+   },
+   "cikis_kodu": 0,
+   "yanit": {
+    "status": "written",
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "sha256": "301761d4af5eac686358543e4a630aaf86418cdb9adcd0a2e7f830c1706e3790",
+    "backup": ".beyin-note-write/backups/c8eeded7285b43cfba8490583c92cc85.json"
+   }
+  },
+  {
+   "adim": "eski_sha_cakisma",
+   "args": [
+    "note-edit",
+    "--file",
+    "-"
+   ],
+   "girdi": {
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "expected_sha256": "4174384241d446ad26da57ace7091c7a51319f28521a5e5d3d9fea47b12f8231",
+    "edits": [
+     {
+      "old": "# Bellek\n\n## Kararlar\n- Deploy cuma yapılmaz\n\n## Bilgiler\n",
+      "new": "# Bellek\n\n## Kararlar\n\n## Bilgiler\n"
+     }
+    ]
+   },
+   "cikis_kodu": 2,
+   "yanit": {
+    "error": "NoteConflict",
+    "message": "source changed; note-read again and rebuild the targeted edits",
+    "status": "conflict"
+   }
+  },
+  {
+   "adim": "geri_yazim",
+   "args": [
+    "note-edit",
+    "--file",
+    "-"
+   ],
+   "girdi": {
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "expected_sha256": "301761d4af5eac686358543e4a630aaf86418cdb9adcd0a2e7f830c1706e3790",
+    "edits": [
+     {
+      "old": "# Bellek\n\n## Kararlar\n- Deploy cuma yapılmaz\n\n## Bilgiler\n",
+      "new": "# Bellek\n\n## Kararlar\n\n## Bilgiler\n"
+     }
+    ]
+   },
+   "cikis_kodu": 0,
+   "yanit": {
+    "status": "written",
+    "source": "🏰 300-Projects/Deneme/Bellek.md",
+    "sha256": "4174384241d446ad26da57ace7091c7a51319f28521a5e5d3d9fea47b12f8231",
+    "backup": ".beyin-note-write/backups/79065357c6f64d43bd51f34465566855.json"
+   }
+  },
+  {
+   "adim": "context_duz_not_bos",
+   "args": [
+    "context",
+    "--project",
+    "Deneme",
+    "--compact-json",
+    "Deploy cuma"
+   ],
+   "girdi": null,
+   "cikis_kodu": 0,
+   "yanit": {
+    "records": [],
+    "citations": [],
+    "abstained": true,
+    "truncated": false,
+    "omitted_count": 0,
+    "used_chars": 0,
+    "budget_chars": 8000,
+    "stale_count": 0,
+    "unmatched_terms": [
+     "cuma",
+     "deploy"
+    ],
+    "project": "Deneme"
+   }
+  }
+ ]
+}

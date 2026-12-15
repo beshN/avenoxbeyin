@@ -117,6 +117,9 @@ Kapak seçeneklerini toplu üretmek için [Kapak üretimi paketi](extras/kapak-u
 
 Ajanını bir arkadaşının ajanıyla konuşturmak için [Hivemind paketi](extras/hivemind/README.md): ortak bir özel git deposu üzerinden, karşılıklı üye onayı ve senin gönderim onayınla çalışan mesajlaşma; sen yokken gelen mesajı haber veren küçük bir nöbetçi servisle.
 
+Claude Code, Codex ve Antigravity'yi birlikte kullanmak için [İşçi Yönet paketi](extras/isci-yonet/README.md): hangi istemcideysen o yönetir, ötekilere (ör. Opus → Astra, Gemini) iş devreder (arka planda, kota dolarsa yedek işçiyle, istersen kurallı işçi seçimiyle), anonim ikinci görüş alır, değişikliği başka modele şemalı kararla inceletir, testi kendisi çalıştırır, bağımsız işleri ayrı git worktree'lerde paralel yürütür; sonucu kendisi doğrulayıp Beyin'e yazar. Aynı işler MCP araçları olarak da gelir.
+Aynı çekirdek bağımsız bir uygulama olarak da var: [İşçi](isci/README.md) (`pip install ./isci` ile `isci` komutu, MCP sunucusu, Claude Code/Codex/Antigravity'ye yerel alt ajan olarak aktarılabilen 12 hazır uzman ajan, Windows ve macOS masaüstü uygulaması).
+
 Ajanına three.js ile 3B sahne yaptırmak için [three.js motoru](extras/threejs-motoru/README.md) proje iskeleti, ajanın kendi karesine bakıp düzeltmesini sağlayan bir araç, sahne kuralları ve görünüm taktikleri verir.
 
 </details>

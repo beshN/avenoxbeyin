@@ -1,0 +1,21 @@
+{
+ "records": [
+  {
+   "id": "md-ef2b70d621e3baf7709c83d4",
+   "source": "🏰 300-Projects/Uygulama/Mimari kararı.md",
+   "title": "Mimari kararı",
+   "score": 2.723,
+   "text": "# Mimari kararı\n\nGörev sistemi için SQLite seçildi; çünkü tek dosya, yedeği kolay.\n\n",
+   "text_truncated": false
+  }
+ ],
+ "abstained": false,
+ "truncated": false,
+ "omitted_count": 0,
+ "used_chars": 247,
+ "budget_chars": 8000,
+ "stale_count": 0,
+ "list_mode": true,
+ "unmatched_terms": [],
+ "project": null
+}

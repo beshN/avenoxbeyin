@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KULAK = ROOT / "extras/kulak-goz/kulak_goz.py"
 KAPAK = ROOT / "extras/kapak-uretimi/uret.py"
 THREEJS = ROOT / "extras/threejs-motoru/arac/kontrol.py"
+ISCI = ROOT / "extras/isci-yonet/isci_yonet.py"
 WINDOWS = os.name == "nt"
 
 
@@ -132,6 +133,23 @@ class PlantedToolTest(unittest.TestCase):
         rows = {row["ad"]: row for row in json.loads(result.stdout)["kontroller"]}
         for name in tools:
             self.assertIn("safe", rows[name]["ayrinti"], rows[name])
+
+    def test_isci_yonet_kontrol_runs_only_path_tools(self):
+        tools = ("claude", "codex", "agy")
+        self.plant(*tools, "git")
+        self.install({name: f"{name} version safe" for name in tools})
+        result = self.run_extra([str(ISCI), "kontrol"])
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.planted_ran(), [], "a tool planted in the working folder ran")
+        for name in tools:
+            self.assertIn(f"{name} --version: {name} version safe", result.stdout)
+
+    def test_isci_yonet_kontrol_npm_launchers_start_node_from_path(self):
+        extra = self.npm_layout("codex")
+        result = self.run_extra([str(ISCI), "kontrol"], extra_path=extra)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.planted_ran(), [], "a node planted in the working folder ran")
+        self.assertIn("codex --version: 1.0.0 safe", result.stdout)
 
     def test_kapak_kontrol_runs_only_path_tools(self):
         tools = ("codex", "agy", "ffmpeg")

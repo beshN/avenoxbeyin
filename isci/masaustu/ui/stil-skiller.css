@@ -1,0 +1,50 @@
+/* Faz 2 eki: Skill'ler ekranı. Yalnız stil.css değişkenleri; açık/koyu temada aynı. */
+.skiller { max-width: 1080px; }
+.skiller-ust { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 4px; }
+.skiller-giris { margin: 0; flex: 1; max-width: 70ch; color: var(--murekkep-2); font-size: 13px; line-height: 1.6; }
+.skiller-ust .dugme { flex: none; }
+.skiller-ust .dugme[hidden] { display: none; }
+
+.skiller-bolum { margin-top: 26px; }
+.skiller-bolum .bolum-baslik .sag { margin-left: auto; max-width: 46%; font-family: var(--mono); font-size: 11px; text-align: right; }
+
+.skiller-izgara, .skiller-paketler { list-style: none; margin: 0; padding: 0; }
+.skiller-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.skiller-kart {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 13px;
+  background: var(--yuzey); border-radius: var(--r-buyuk); box-shadow: var(--golge);
+}
+.skiller-kart-ust { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.skiller-kart-ust .rozet { margin-left: auto; }
+.skiller-ad { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--murekkep); letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skiller-aciklama {
+  margin: 0; color: var(--murekkep-2); font-size: 12.5px; line-height: 1.55;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.skiller-kart .skiller-aciklama { flex: 1; }
+.skiller-istemciler { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.skiller-istemciler .rozet { height: 18px; font-size: 11px; color: var(--murekkep-3); }
+
+.skiller-paketler { background: var(--yuzey); border-radius: var(--r-buyuk); box-shadow: var(--golge); overflow: hidden; }
+.skiller-paket { display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
+.skiller-paket + .skiller-paket { border-top: 1px solid var(--cizgi-2); }
+.skiller-paket-metin { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.skiller-paket-metin .skiller-aciklama { -webkit-line-clamp: 2; }
+.skiller-paket-eylem { display: flex; align-items: center; gap: 8px; flex: none; }
+.skiller-paket-eylem .rozet svg { width: 12px; height: 12px; }
+.skiller-paket-eylem .dugme { min-width: 64px; justify-content: center; }
+
+.skiller-yok { margin: 0; padding: 18px 16px; border-radius: var(--r-buyuk); background: var(--yuzey-2); box-shadow: inset 0 0 0 1px var(--cizgi-2); color: var(--murekkep-3); font-size: 12.5px; }
+
+.skiller-bos { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 440px; margin: 64px auto 0; gap: 8px; }
+.skiller-bos h2 { font-size: 15px; margin: 6px 0 0; }
+.skiller-bos p { margin: 0; color: var(--murekkep-2); font-size: 13px; line-height: 1.6; }
+.skiller-bos p.soluk { color: var(--murekkep-3); font-size: 12.5px; }
+.skiller-bos .dugme { margin-top: 12px; }
+.skiller-bos-ikon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--yuzey-3); color: var(--murekkep-2); }
+.skiller-bos-ikon svg { width: 22px; height: 22px; }
+
+@media (max-width: 760px) {
+  .skiller-ust { flex-direction: column; }
+  .skiller-paket { flex-wrap: wrap; }
+}

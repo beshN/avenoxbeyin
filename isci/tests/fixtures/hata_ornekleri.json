@@ -1,0 +1,17 @@
+{
+  "aciklama": "Gerçek CLI hata metinleri (kaynak=canli: bu makinede 2026-12-15'te geçersiz model adıyla üretildi, istek model çözümlemesinde reddedildiği için kota harcanmadı) ve belgelenmiş/önceden kaydedilmiş kota ve giriş metinleri (kaynak=belgelenmis). beklenen_tur: studyo.surucu.hata_siniflandir'in o metin için döndürdüğü değer. Gerçek kota hatası bilerek üretilmedi. '5-hour limit reached' ve 'Weekly limit reached' metinleri 'limit reached' kalıbıyla 'kota' çıkar.",
+  "ornekler": [
+    {"model": "claude", "kaynak": "canli", "metin": "There's an issue with the selected model (yok-boyle-model). It may not exist or you may not have access to it.", "beklenen_tur": "diger"},
+    {"model": "codex", "kaynak": "canli", "metin": "ERROR: The 'yok-boyle-model' model is not supported when using Codex with a ChatGPT account.", "beklenen_tur": "diger"},
+    {"model": "agy", "kaynak": "canli", "metin": "error: invalid model selection (--model \"yok-boyle-model\" --effort \"\"): model yok-boyle-model is not recognized as a known model or custom model in settings", "beklenen_tur": "diger"},
+    {"model": "claude", "kaynak": "belgelenmis", "metin": "Claude AI usage limit reached|1797340758", "beklenen_tur": "kota"},
+    {"model": "claude", "kaynak": "belgelenmis", "metin": "5-hour limit reached ∙ resets 3pm", "beklenen_tur": "kota"},
+    {"model": "claude", "kaynak": "belgelenmis", "metin": "Weekly limit reached ∙ resets Dec 20 at 9am", "beklenen_tur": "kota"},
+    {"model": "claude", "kaynak": "belgelenmis", "metin": "Invalid API key · Please run /login", "beklenen_tur": "giris"},
+    {"model": "claude", "kaynak": "belgelenmis", "metin": "Not logged in · Please run /login", "beklenen_tur": "giris"},
+    {"model": "codex", "kaynak": "belgelenmis", "metin": "You've hit your usage limit. Upgrade to Pro or try again later.", "beklenen_tur": "kota"},
+    {"model": "codex", "kaynak": "belgelenmis", "metin": "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.", "beklenen_tur": "diger"},
+    {"model": "agy", "kaynak": "belgelenmis", "metin": "429 RESOURCE_EXHAUSTED: Quota exceeded for quota metric", "beklenen_tur": "kota"},
+    {"model": "claude", "kaynak": "belgelenmis", "metin": "getaddrinfo ENOTFOUND api.anthropic.com", "beklenen_tur": "ag"}
+  ]
+}
