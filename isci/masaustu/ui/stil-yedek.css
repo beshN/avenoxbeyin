@@ -1,1 +1,28 @@
-/* Faz 2 eki: yedek (iskelet) */
+/* Faz 2 eki: yedek model önerisi kartı ve model geçişi ayracı */
+.ak-yedek { border-radius: var(--r-buyuk); background: var(--uyari-zemin); box-shadow: inset 0 0 0 1.5px var(--uyari); padding: 10px 12px; display: grid; gap: 8px; }
+.ak-yedek.yok { background: var(--yuzey-2); box-shadow: inset 0 0 0 1.5px var(--cizgi); }
+.ak-yedek.cevaplandi { background: var(--yuzey-2); box-shadow: inset 0 0 0 1px var(--cizgi); }
+.yedek-baslik { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.yedek-baslik strong { font-size: 13px; }
+.yedek-baslik .isci-cip { margin-left: auto; }
+.yedek-ikon svg { width: 14px; height: 14px; display: block; color: var(--uyari); }
+.ak-yedek.yok .yedek-ikon svg, .ak-yedek.cevaplandi .yedek-ikon svg { color: var(--murekkep-3); }
+.yedek-metin { color: var(--murekkep); line-height: 1.5; overflow-wrap: anywhere; }
+.yedek-istek { display: grid; gap: 2px; padding: 6px 10px; border-radius: var(--r-kucuk); background: var(--yuzey); box-shadow: inset 0 0 0 1px var(--cizgi-2); }
+.yedek-istek[hidden] { display: none; }
+.yedek-istek-etiket { font-size: 11px; color: var(--murekkep-3); }
+.yedek-istek-metin { color: var(--murekkep-2); font-size: 12px; overflow-wrap: anywhere; quotes: "«" "»"; }
+.yedek-alt { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.yedek-alt[hidden] { display: none; }
+.yedek-baska { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 8px; border-left: 1px solid var(--cizgi); }
+.yedek-sec { height: 24px; font-size: 12px; max-width: 150px; }
+.yedek-sec:disabled { opacity: .5; }
+.yedek-sonuc { font-size: 12px; font-weight: 600; color: var(--murekkep-2); }
+.yedek-sonuc[hidden] { display: none; }
+.ak-yedek.isleniyor { cursor: progress; }
+
+.model-gecisi { display: flex; align-items: center; gap: 10px; margin: 4px 0; color: var(--murekkep-3); font-size: 11px; }
+.model-gecisi .cizgi { flex: 1; height: 1px; background: var(--cizgi-2); }
+.gecis-icerik { display: inline-flex; align-items: center; gap: 8px; }
+.gecis-ok { color: var(--murekkep-3); font-size: 13px; line-height: 1; }
+.gecis-neden { padding-left: 8px; margin-left: 2px; border-left: 1px solid var(--cizgi); }

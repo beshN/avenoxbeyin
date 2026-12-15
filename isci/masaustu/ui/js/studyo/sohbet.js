@@ -197,6 +197,7 @@ export function sohbetAc(oturum) {
         if (canli && (yerel.get(o.metin) || 0) > 0) { yerel.set(o.metin, yerel.get(o.metin) - 1); break; }
         akan = null;
         turBasi = o.zaman != null ? zamanMs(o.zaman) : Date.now();
+        if (canli && !turde) turDurumu(true); // yerel olmayan canlı mesaj (ör. yedek modelde yeniden gönderim): tur başladı
         ekle(kullaniciMesaji(o.metin || ""));
         break;
       }
