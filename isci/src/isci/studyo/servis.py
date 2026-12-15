@@ -5,8 +5,10 @@ stdin'den satır başına bir JSON istek okur, stdout'a yanıt/olay yazar (UTF-8
 """
 import json
 import os
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -225,6 +227,33 @@ def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None,
     return eklentiler.yukle(ctx, ek_paket)
 
 
+GECICI_ONEKLERI = (("isci-onsoz-", ".md"), ("isci-mcp-", ".json"))
+GECICI_ESKIME = 10 * 60  # sn
+
+
+def eski_gecicileri_temizle(eskime: float = GECICI_ESKIME) -> None:
+    """Sürücülerin geçici önsöz/MCP dosyalarından (CLI başlarken okur) çöken servislerden kalanları siler:
+    yalnız bu kullanıcının, `eskime` sn'den eski düz dosyaları. Hata sessizce yok sayılır."""
+    try:
+        dizin = Path(tempfile.gettempdir())
+        adaylar = list(dizin.iterdir())
+    except OSError:
+        return
+    sinir = time.time() - eskime
+    for yol in adaylar:
+        if not any(yol.name.startswith(on) and yol.name.endswith(son) for on, son in GECICI_ONEKLERI):
+            continue
+        try:
+            st = os.lstat(yol)
+            if not stat.S_ISREG(st.st_mode) or st.st_mtime > sinir:
+                continue
+            if hasattr(os, "getuid") and st.st_uid != os.getuid():
+                continue  # Windows'ta geçici dizin zaten kullanıcıya özeldir
+            yol.unlink()
+        except OSError:
+            continue
+
+
 def _utf8_yap() -> None:
     for akis, ek in ((sys.stdin, {}), (sys.stdout, {"newline": "\n"})):
         try:
@@ -235,6 +264,7 @@ def _utf8_yap() -> None:
 
 def main(argv=None, kayitlar=()) -> int:
     _utf8_yap()
+    eski_gecicileri_temizle()
 
     def yaz(satir: str) -> None:
         sys.stdout.write(satir + "\n")

@@ -214,7 +214,7 @@ class I3IzinListesi(unittest.TestCase):
                 self.assertFalse(_komut_izinli(komut, self.onekler()))
 
     def test_zararsizlar_izinli(self):
-        for komut in ("find . -name '*.py'", "rg -n foo src", "git diff --stat", "git log --oneline -5",
+        for komut in ("find . -name x.py", "rg -n foo src", "git diff --stat", "git log --oneline -5",
                       "ls -la", "npm test", "make build"):
             with self.subTest(komut=komut):
                 self.assertTrue(_komut_izinli(komut, self.onekler()))

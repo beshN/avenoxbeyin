@@ -5,6 +5,7 @@ index değişmez. Git o anki izlenmeyen dosyaları saklamaz: onların kopyası a
 deponun alt klasörü olabilir: tüm git yolları klasöre göredir (--relative, `taban:./yol`).
 Git yoksa yalnız `kopyala(...)` ile eklenen dosyaların kopyası tutulur.
 """
+import atexit
 import difflib
 import importlib.util
 import json
@@ -12,6 +13,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -24,6 +27,8 @@ IZLENMEYEN_TOPLAM_SINIR = 100 * 1024 * 1024
 BOS_AGAC = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _MANIFEST = "manifest.json"
 _YONET = None
+_BOS_KANCA = None
+_BOS_KANCA_KILIT = threading.Lock()
 
 
 def _yonet():
@@ -41,20 +46,77 @@ def _yonet():
     return _YONET
 
 
+def _bos_kanca_dizini() -> str:
+    """core.hooksPath için süreç boyu boş, özel geçici dizin (Windows'ta da çalışır; çıkışta silinir)."""
+    global _BOS_KANCA
+    with _BOS_KANCA_KILIT:
+        if _BOS_KANCA is None or not os.path.isdir(_BOS_KANCA):
+            _BOS_KANCA = tempfile.mkdtemp(prefix="isci-kancasiz-")
+            atexit.register(shutil.rmtree, _BOS_KANCA, True)
+        return _BOS_KANCA
+
+
+def _guvenli_ayarlar() -> list:
+    """İş klasöründeki deponun ayarlarıyla (ajan .git/config'e yazabilir) kod çalıştırılmasını kapatan -c'ler."""
+    return ["-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={_bos_kanca_dizini()}",
+            "-c", "diff.external=", "-c", "core.pager=cat"]
+
+
+def _ham_git(git, klasor, args, girdi=None, ortam=None):
+    bayrak = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    return subprocess.run([git, "-C", str(klasor), *_guvenli_ayarlar(), *args], input=girdi, capture_output=True,
+                          env=ortam, timeout=120, **bayrak)
+
+
+def _filtre_kapat(git, klasor, ortam) -> list:
+    """Deponun kendi (local/worktree) ayarında tanımlı filtre sürücülerini (clean/smudge/process) boşaltan -c'ler:
+    .gitattributes ile seçilen bu sürücüler diff/stash/restore sırasında çalışır. Kullanıcının genel ayarındaki
+    filtreler (ör. git-lfs) korunur."""
+    try:
+        r = _ham_git(git, klasor, ["config", "--show-scope", "--includes", "--get-regexp", r"^filter\."], ortam=ortam)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    adlar = []
+    for satir in _metin(r.stdout).splitlines():
+        parca = satir.split(None, 2)
+        if len(parca) < 2 or parca[0] not in ("local", "worktree", "command"):
+            continue
+        anahtar = parca[1]  # filter.<ad>.<alt>; <ad> nokta içerebilir
+        ad = anahtar[len("filter."):].rsplit(".", 1)[0]
+        if ad and ad not in adlar:
+            adlar.append(ad)
+    ek = []
+    for ad in adlar:
+        for alt, deger in (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false")):
+            ek += ["-c", f"filter.{ad}.{alt}={deger}"]
+    return ek
+
+
 def _git(klasor, *args, girdi=None):
-    """(cikis_kodu, bayt cikti). Git yoksa/başlamazsa (None, b'')."""
+    """(cikis_kodu, bayt cikti). Git yoksa/başlamazsa (None, b'').
+
+    Stüdyo'nun iş klasöründe çalıştırdığı her git buradan geçer: depo ayarındaki fsmonitor, kancalar, harici
+    diff, sayfalayıcı ve filtre sürücüleri kapalıdır (ajanın yazdığı .git/config Stüdyo'ya kod çalıştıramaz)."""
     y = _yonet()
     git = y.arac_yolu("git")
     if not git:
         return None, b""
-    ek = {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
-    bayrak = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    ortam = y.cocuk_ortami({"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
     try:
-        r = subprocess.run([git, "-C", str(klasor), "-c", "core.quotepath=false", *args], input=girdi,
-                           capture_output=True, env=y.cocuk_ortami(ek), timeout=120, **bayrak)
+        r = _ham_git(git, klasor, [*_filtre_kapat(git, klasor, ortam), *args], girdi=girdi, ortam=ortam)
     except (OSError, subprocess.TimeoutExpired):
         return None, b""
     return r.returncode, r.stdout
+
+
+def git_mi(klasor) -> bool:
+    return _git_mi(klasor)
+
+
+def git_metin(klasor, *args) -> str | None:
+    """Sertleştirilmiş git; başarıda kırpılmış metin çıktı, değilse None."""
+    kod, cikti = _git(klasor, *args)
+    return _metin(cikti).strip() if kod == 0 else None
 
 
 def _metin(b: bytes) -> str:
@@ -206,14 +268,16 @@ def _kopya_degisiklikler(klasor, anlik) -> list:
 # ---------------------------------------------------------------- git türü
 
 def _git_diff(klasor, taban, rel) -> dict:
-    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-renames", "--relative", taban, "--", rel)
+    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", taban,
+                     "--", rel)
     return _kes(_metin(cikti) if kod in (0, 1) else "")
 
 
 def _yeni_diff(klasor, rel) -> dict:
     # Yeni dosya: /dev/null'a karşı fark (çıkış kodu 1 = fark var). git Windows'ta da "/dev/null"u tanır;
     # os.devnull ("nul") orada gerçek bir dosya yolu sanılır.
-    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", rel)
+    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--",
+                     "/dev/null", rel)
     return _kes(_metin(cikti) if kod in (0, 1) else "")
 
 
@@ -224,7 +288,8 @@ def degisiklikler(klasor: str, anlik: dict) -> list:
     onceki = set(anlik.get("izlenmeyen") or [])
     sonuc = {}
     # --relative: iş klasörü deponun alt klasörüyse yalnız onun altı, ona göre yollarla.
-    kod, cikti = _git(klasor, "diff", "--name-status", "-z", "--no-renames", "--relative", taban)
+    kod, cikti = _git(klasor, "diff", "--name-status", "-z", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative",
+                     taban)
     if kod == 0:
         parcalar = [_metin(p) for p in cikti.split(b"\0")]
         for i in range(0, len(parcalar) - 1, 2):

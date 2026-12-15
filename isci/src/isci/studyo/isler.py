@@ -13,6 +13,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from studyo import anlik as _anlik  # Stüdyo'nun sertleştirilmiş git'i (depo ayarı kod çalıştıramaz)
 from studyo.protokol import HataYanit
 
 TURLER = ("kod", "uretim")
@@ -60,10 +61,9 @@ def _gizli_pencere() -> dict:
 
 def _git_dislama_yolu(klasor: Path):
     """Klasör bir git deposundaysa .git/info/exclude yolu, değilse None."""
-    iy = _isci_yonet()
-    if not iy._git_mi(klasor):
+    if not _anlik.git_mi(klasor):
         return None
-    yol = iy._git(klasor, "rev-parse", "--git-path", "info/exclude")
+    yol = _anlik.git_metin(klasor, "rev-parse", "--git-path", "info/exclude")
     if not yol:
         return None
     yol = Path(yol)
@@ -345,7 +345,7 @@ class IsDeposu:
         except OSError as e:
             raise HataYanit("klasor_yok", f"Klasör hazırlanamadı: {e}")
         yol = yol.resolve()
-        if tur == "kod" and not _isci_yonet()._git_mi(yol):
+        if tur == "kod" and not _anlik.git_mi(yol):
             uyarilar.append("git_yok")
         is_ = {
             "kimlik": "is-" + uuid.uuid4().hex[:8],

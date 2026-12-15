@@ -159,6 +159,15 @@ Doğrulanan sürümler: Claude Code 2.1.346, codex-cli 0.177.4, agy 1.5.30. 25 M
 Servis stdout'unda satır başına bir JSON konuşur; yöntemler `isler`, `oturum`, `onay`, `degisiklik`,
 `dosya`, `kota`, `ortam` öneklidir.
 
+**Bilinen sınırlar:**
+
+- **Geri al** *Onaylı* modda güvenilirdir: dosyanın tur öncesi kopyası onay verilmeden alınır. Onaysız
+  yazan modlarda (*Otonom* ve Codex'in onay istemediği kip) en iyi çabadır: yazma öncesi kopya, CLI'nın
+  yazmasıyla yarışabilir (özellikle git olmayan klasörlerde), dosya tur öncesine tam dönmeyebilir.
+- *Otonom* modda tırnak (`"`, `'`, akıllı tırnaklar), ters bölü (`\`) ya da ASCII dışı karakter içeren
+  komutlar izinli listede olsa da her zaman onaya düşer: Windows'ta agy komutu PowerShell'de çalıştırır ve
+  bu karakterlerle yasak bir bayrak denetimden gizlenebilir.
+
 ## Geliştirme
 
 ```bash

@@ -263,8 +263,7 @@ class McpOnayTesti(CodexTemel):
             s.onay_cevapla(kimlik, karar)
             self.assertEqual(yazilan[-1]["id"], int(kimlik))
             self.assertEqual(yazilan[-1]["result"]["action"], beklenen)
-            if karar == "oturum_boyu":
-                self.assertEqual(yazilan[-1]["result"]["_meta"], {"persist": "session"})
+            self.assertNotIn("_meta", yazilan[-1]["result"])  # oturum kapsamı codex'e verilmez
             s.onay_cevapla(kimlik, karar)  # tekrar: yok sayılır
             self.assertEqual(len(yazilan), 1)
 

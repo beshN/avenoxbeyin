@@ -217,19 +217,19 @@ class CodexSurucu(Surucu):
         if bek is None:  # bilinmeyen ya da zaten cevaplanmış
             return
         rpc_id, yontem, params = bek
+        # "oturum_boyu" codex'e oturum kapsamı olarak verilmez: `_meta.persist:"session"` aracı her argümanla,
+        # `scope:"session"` izni tur dışında da onaylardı. Stüdyo kendi önbelleğinde (tam girdi anahtarıyla)
+        # kararı hatırlar; codex'e yalnız bu çağrı / bu tur için kabul gider.
         if yontem == "mcpServer/elicitation/request":
             if karar == "red":
                 sonuc = {"action": "decline", "content": None}
             else:
                 sonuc = {"action": "accept", "content": {}}
-                if karar == "oturum_boyu":
-                    sonuc["_meta"] = {"persist": "session"}
         elif yontem == "item/permissions/requestApproval":
             if karar == "red":
                 sonuc = {"permissions": {}, "scope": "turn"}
             else:
-                sonuc = {"permissions": params.get("permissions") or {},
-                         "scope": "session" if karar == "oturum_boyu" else "turn"}
+                sonuc = {"permissions": params.get("permissions") or {}, "scope": "turn"}
         else:
             sonuc = {"decision": _KARAR[karar]}
         self._yaz({"id": rpc_id, "result": sonuc})
