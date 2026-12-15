@@ -1,5 +1,5 @@
 // Yeni iş sihirbazı (tasarım 8.4): modal pencere; Promise<Is|null> döner.
-import { h, bosalt, ikon, hataTost, pencereAc, parcali, klasorSecici, panoyaKopyala, ISCILER } from "../temel.js";
+import { h, bosalt, ikon, hataTost, tost, pencereAc, parcali, klasorSecici, panoyaKopyala, ISCILER } from "../temel.js";
 import { istek } from "../servis.js";
 import { klasorSec } from "../api.js";
 import { durumDegistir, islerYenile } from "./kabuk.js";
@@ -85,7 +85,13 @@ export async function isSihirbazi() {
         await islerYenile();
         durumDegistir({ aktifIs: is.kimlik, aktifOturum: null });
         const elle = [is.beyin_durum, is.beyin_baglama, is.durum === "elle" ? is : null].find((b) => b?.durum === "elle");
-        if (elle?.komut) elleAdimi(elle); else perde.kapat();
+        const b = is.beyin_durum || is.beyin_baglama;
+        if (elle?.komut) elleAdimi(elle);
+        else {
+          // Servis Beyin'i bağlayamadığını "elle" dışında da bildirebilir (örn. kasa_yok): sessizce geçme.
+          if (b && b.durum && b.durum !== "bagli") tost("Beyin bağlanamadı", b.durum === "kasa_yok" ? "Beyin kasası bulunamadı; işi Beyin olmadan kullanabilirsiniz." : String(b.hata || b.durum), "uyari");
+          perde.kapat();
+        }
       } catch (e) {
         hata.hidden = false;
         hata.textContent = e?.message || "İş oluşturulamadı.";

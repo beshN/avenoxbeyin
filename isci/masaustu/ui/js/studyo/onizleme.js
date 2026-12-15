@@ -98,7 +98,7 @@ export function onizlemePaneli(is_) {
     sekmeCiz();
     if (!liste.length) { bosalt(kutu, h("div.on-bos", "Bu oturumda dosya değişikliği yok.")); return; }
     bosalt(kutu, liste.map((d) => {
-      const { pre, arti, eksi } = farkCiz(d.fark);
+      const { pre, arti, eksi } = farkCiz(d.diff ?? d.fark ?? "");
       const tur = d.durum || d.tur || "degisti";
       const geriAl = h("button.dugme.kucuk.tehlike", { type: "button", on: { click: async (ev) => {
         ev.preventDefault();
@@ -112,7 +112,7 @@ export function onizlemePaneli(is_) {
       return h("details.degisiklik", { open: true, dataset: { yol: d.yol } },
         h("summary", h("span.dosya-ad", d.yol), h("span.rozet.cerceve", { dataset: { tur } }, { yeni: "yeni", silindi: "silindi" }[tur] || "değişti"),
           h("span.artieksi", h("span.arti", "+" + arti), " ", h("span.eksi", "−" + eksi)), geriAl),
-        pre);
+        pre, d.kesildi ? h("div.on-not", "Fark çok uzun olduğu için kısaltıldı.") : null);
     }));
     odakla(kutu);
   }

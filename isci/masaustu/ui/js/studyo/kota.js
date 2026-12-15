@@ -10,6 +10,9 @@ export function kotaRenk(kalan) {
 }
 
 // Pencere başına kalan yüzde; verilmemişse null.
+// Kota göstergesinde görünen ad (agy'nin arkasındaki model ailesi Gemini'dir).
+const KOTA_AD = { claude: "Claude Code", codex: "Codex", agy: "Gemini (agy)" };
+
 const kalanOf = (p) => (p && typeof p.kullanilan === "number" ? Math.max(0, Math.min(100, 100 - p.kullanilan)) : null);
 
 function saat(sn) {
@@ -34,8 +37,8 @@ function oge(arac, k) {
   const kalanlar = k ? [kalanOf(k.bes_saat), kalanOf(k.haftalik)].filter((x) => x != null) : [];
   const kalan = kalanlar.length ? Math.min(...kalanlar) : null;
   const renk = kotaRenk(kalan);
-  return h(`span.kota-oge.${renk}`, { dataset: { arac }, title: ipucu(ISCILER[arac].ad, k) },
-    h(`i.kota-nokta.${arac}`), h("span.kota-ad", ISCILER[arac].ad),
+  return h(`span.kota-oge.${renk}`, { dataset: { arac }, title: ipucu(KOTA_AD[arac] || ISCILER[arac].ad, k) },
+    h(`i.kota-nokta.${arac}`), h("span.kota-ad", KOTA_AD[arac] || ISCILER[arac].ad),
     h("span.kota-bar", h("i", { style: `width:${kalan == null ? 0 : kalan}%` })),
     h("span.kota-yuzde", kalan == null ? "?" : "%" + Math.round(kalan)));
 }

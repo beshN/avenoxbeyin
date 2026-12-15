@@ -395,7 +395,7 @@ const sahteServis = (() => {
   function dosyaYaz(o) {
     const liste = degisiklikler.get(o.kimlik) || [];
     if (!liste.some((d) => d.yol === "merhaba.txt")) {
-      liste.push({ yol: "merhaba.txt", tur: "yeni", fark: "--- /dev/null\n+++ b/merhaba.txt\n@@ -0,0 +1 @@\n+Merhaba dünya\n" });
+      liste.push({ yol: "merhaba.txt", durum: "yeni", diff: "--- /dev/null\n+++ b/merhaba.txt\n@@ -0,0 +1 @@\n+Merhaba dünya\n" });
     }
     degisiklikler.set(o.kimlik, liste);
   }
