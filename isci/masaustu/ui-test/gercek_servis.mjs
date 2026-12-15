@@ -116,7 +116,7 @@ try {
 
   // ---- 2. sohbet: oturum.ac, gönder, onay
   await sayfa.waitForSelector(".sohbet-ust", { timeout: 5000 });
-  await sayfa.click(".sohbet-ust .dugme.birincil");
+  await sayfa.click("#yeni-sohbet");
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 10000 });
   const oturum = await sayfa.locator(".sohbet").getAttribute("data-oturum");
   kontrol("oturum.ac gerçek oturum kimliği döndürdü", !!oturum, String(oturum));
@@ -143,6 +143,7 @@ try {
   kontrol("dosya diskte oluştu", fs.existsSync(path.join(kod, "merhaba.txt")) && fs.readFileSync(path.join(kod, "merhaba.txt"), "utf8") === "selam\n");
 
   // ---- 3. sağ panel Değişiklikler + Geri al
+  await sayfa.click('#sag .sag-sekme-seridi [data-sekme="degisiklik"]'); // varsayılan sekme Konular
   await sayfa.waitForSelector("#sag .degisiklik", { timeout: 15000 });
   kontrol("Değişiklikler: merhaba.txt diff ile listelenir", (await sayfa.locator('#sag .degisiklik[data-yol="merhaba.txt"]').count()) === 1
     && /selam/.test(await sayfa.locator("#sag .degisiklik .fark").first().textContent()));
@@ -167,11 +168,13 @@ try {
   await sayfa.waitForSelector("#sol .sol-is", { timeout: 20000 });
   await sayfa.locator("#sol .sol-is").first().click();
   await sayfa.waitForSelector(".sohbet-ust", { timeout: 5000 });
-  await sayfa.click(".sohbet-ust .dugme[aria-haspopup]");
-  await sayfa.waitForSelector(".sohbet-liste .oturum-satir", { timeout: 5000 });
-  const satir = await sayfa.locator(".sohbet-liste .oturum-satir .etiket").first().textContent();
+  await sayfa.click('#sag .sag-sekme-seridi [data-sekme="konular"]');
+  await sayfa.waitForSelector("#sag .konu-satir, #sag .konu-grup-baslik", { timeout: 5000 });
+  if (!(await sayfa.locator("#sag .konu-satir").count())) await sayfa.click('#sag .konu-grup-baslik[data-grup="bitti"]');
+  await sayfa.waitForSelector("#sag .konu-satir", { timeout: 5000 });
+  const satir = await sayfa.locator("#sag .konu-satir").first().textContent();
   kontrol("oturum.liste: başlık dolu (ilk mesajdan)", /merhaba dosyası/.test(satir), satir);
-  await sayfa.waitForFunction(() => { const b = document.querySelector(".sohbet-liste .oturum-satir"); if (!b) return false; b.click(); return true; }, null, { timeout: 8000 });
+  await sayfa.waitForFunction(() => { const b = document.querySelector("#sag .konu-satir"); if (!b) return false; b.click(); return true; }, null, { timeout: 8000 });
   await sayfa.waitForSelector(".ak-onay.cevaplandi", { timeout: 8000 });
   kontrol("geçmiş (oturum.olaylar): onay kartı kilitli", true);
   kontrol("geçmiş: kullanıcı mesajı bozulmadan", (await sayfa.locator(".ak-kullanici .kullanici-metin").first().textContent()) === mesaj);

@@ -205,14 +205,16 @@ try {
   // ---- oturum yaşam döngüsü: en çok 3 açık sohbet, kapalıya gönderimde önce oturum.ac (kayıtlı modla)
   for (let i = 0; i < 3; i++) {
     const once = await sayfa.locator(".sohbet").getAttribute("data-oturum");
-    await sayfa.click(".sohbet-ust .dugme.birincil");
+    await sayfa.click("#yeni-sohbet");
     await sayfa.waitForFunction((o) => document.querySelector(".sohbet")?.dataset.oturum !== o, once, { timeout: 3000 });
     await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
   }
   await sayfa.waitForFunction((o) => window.__yontemler.some((c) => c.yontem === "oturum.kapat" && c.params.oturum === o), oturum, { timeout: 3000 }).catch(() => {});
   kontrol("4. sohbette en eski sohbet kapatılır (oturum.kapat)", await sayfa.evaluate((o) => window.__yontemler.some((c) => c.yontem === "oturum.kapat" && c.params.oturum === o), oturum));
-  await sayfa.click(".sohbet-ust .sohbet-liste-sarmal > .dugme");
-  await sayfa.click(`.sohbet-liste [data-oturum="${oturum}"]`);
+  await sayfa.click('#sag .sag-sekme-seridi [data-sekme="konular"]');
+  const kapaliSatir = sayfa.locator(`#sag .konu-satir[data-oturum="${oturum}"]`);
+  if (!(await kapaliSatir.count())) await sayfa.click('#sag .konu-grup-baslik[data-grup="bitti"]');
+  await kapaliSatir.click();
   await sayfa.waitForFunction((o) => document.querySelector(".sohbet")?.dataset.oturum === o, oturum, { timeout: 5000 });
   await sayfa.waitForSelector(".sohbet-girdi:not([disabled])", { timeout: 5000 });
   const n0 = await sayfa.evaluate(() => window.__yontemler.length);

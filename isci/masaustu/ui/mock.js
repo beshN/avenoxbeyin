@@ -411,8 +411,8 @@ const sahteServis = (() => {
       const o = { kimlik: "o-" + rastgele(), is, model, mod: "onayli", baslik, olusturma: iso(T0 - once), durum, model_oturumu: "mu-" + rastgele(),
         olaylar: [], kuyruk: [], turde: false, zamanlayicilar: [], bekleyenOnay: null };
       if (ozet) {
-        o.olaylar.push({ zaman: iso(T0 - once), tur: "kullanici", metin: baslik }, { zaman: iso(T0 - once + 30), tur: "metin", metin: ozet, asama: "yanit" });
-        if (bitti) o.olaylar.push({ zaman: iso(T0 - once + 31), tur: "tur_bitti", durum: "tamam" });
+        o.olaylar.push({ zaman: T0 - once, tur: "kullanici", metin: baslik }, { zaman: T0 - once + 30, tur: "metin", metin: ozet, asama: "yanit" });
+        if (bitti) o.olaylar.push({ zaman: T0 - once + 31, tur: "tur_bitti", durum: "tamam" });
       }
       oturumlar.set(o.kimlik, o);
     };

@@ -45,7 +45,7 @@ try {
 
   await sayfa.waitForSelector(".kota-oge.iyi", { timeout: 5000 }); // kota.oku yanıtı gelene dek hepsi "?"
   const kotalar = await sayfa.locator(".kota-oge").evaluateAll((l) => l.map((e) => ({ arac: e.dataset.arac, sinif: e.className, yuzde: e.querySelector(".kota-yuzde").textContent })));
-  kontrol("üst barda 3 kota göstergesi", kotalar.length === 3, JSON.stringify(kotalar));
+  kontrol("yan menüde 3 kota göstergesi", kotalar.length === 3, JSON.stringify(kotalar));
   const sonra = async () => (await sayfa.locator('.kota-oge[data-arac="agy"] .kota-yuzde').textContent());
   kontrol('Gemini kotası "?" (gri)', (await sonra()) === "?" && kotalar.find((k) => k.arac === "agy")?.sinif.includes("bilinmiyor"));
   kontrol("Claude yeşil (kalan 59)", kotalar.find((k) => k.arac === "claude")?.sinif.includes("iyi"));
@@ -54,6 +54,7 @@ try {
   // ---- yan menü: üstteki seçici yok, bölümler var
   await sayfa.waitForSelector("#sol .sol-is", { timeout: 5000 });
   kontrol("üst barda iş seçici (#is-secici) kalmadı", (await sayfa.locator("#is-secici").count()) === 0);
+  kontrol('yan menüde agy satırı "Gemini (agy)" (data-arac="agy")', (await sayfa.locator('#sol .yan-kota .kota-oge[data-arac="agy"] .kota-ad').textContent()) === "Gemini (agy)");
   kontrol("üst barda kota göstergesi yok, yan menüde 3 tane", (await sayfa.locator("#ust-bar .kota-oge").count()) === 0 && (await sayfa.locator("#sol .yan-kota .kota-oge").count()) === 3);
   await sayfa.waitForFunction(() => document.querySelectorAll("#sol-son .yan-son").length >= 6, null, { timeout: 5000 }); // oturumlar işlere göre yüklenir
   const etiketler = await sayfa.locator("#sol .yan-etiket").allTextContents();
