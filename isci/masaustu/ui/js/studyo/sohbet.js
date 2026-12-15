@@ -156,6 +156,9 @@ export function sohbetAc(oturum) {
   const turDurumu = (v) => {
     turde = v;
     durdur.hidden = !v;
+    // Tur sürerken Gönder mesajı sıraya ekler; turu durdurmadan araya girmek için "Yönlendir" (ek_yonlendirme).
+    gonderDugme.textContent = v ? "Sıraya ekle" : "Gönder";
+    gonderDugme.title = v ? "Tur bitince gönderilir" : "";
     kok.classList.toggle("turde", v);
   };
   const etkinlestir = (acik) => {
@@ -222,9 +225,15 @@ export function sohbetAc(oturum) {
       case "kullanici": {
         if (canli && (yerel.get(o.metin) || 0) > 0) { yerel.set(o.metin, yerel.get(o.metin) - 1); break; }
         akan = null;
-        turBasi = o.zaman != null ? zamanMs(o.zaman) : Date.now();
+        const turIci = o.yonlendirme && (canli ? turde : o.yontem === "yerel"); // çalışan tura eklenen yönlendirme
+        if (!turIci) turBasi = o.zaman != null ? zamanMs(o.zaman) : Date.now();
         if (canli && !turde) turDurumu(true); // yerel olmayan canlı mesaj (ör. yedek modelde yeniden gönderim): tur başladı
-        ekle(kullaniciMesaji(o.metin || ""));
+        const el = ekle(kullaniciMesaji(o.metin || ""));
+        if (o.yonlendirme) {
+          el.classList.add("yonlendirme");
+          el.dataset.yontem = o.yontem || "";
+          el.prepend(h("span.rozet.yonlendirme-rozet", { title: o.yontem === "kes_gonder" ? "Tur durduruldu ve bu yönlendirmeyle sürdürüldü" : "Çalışan tura eklendi" }, "Yönlendirme"));
+        }
         break;
       }
       case "metin_parca":

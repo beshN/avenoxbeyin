@@ -8,3 +8,5 @@ import "./ek_skiller.js";
 import "./ek_modeller.js";
 import "./ek_video.js";
 import "./ek_devir.js";
+import "./ek_yonlendirme.js";
+import "./ek_geri_sarma.js";
