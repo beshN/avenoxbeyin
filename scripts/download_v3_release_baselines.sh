@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-base_url="${1:-https://github.com/avenoxai/avenoxbeyin/releases/download}"
+base_url="${1:-https://github.com/beshN/beshNbeyin/releases/download}"
 base_url="${base_url%/}"
 mkdir -p baseline
 

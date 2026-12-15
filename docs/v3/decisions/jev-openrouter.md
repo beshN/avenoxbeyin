@@ -1,6 +1,6 @@
 # Karar notu: Jev'e OpenRouter üzerinden erişim
 
-Durum: uygulandı, dal `feat/jev-openrouter-provider`. Kullanıcı belgesi: [JEV.md, OpenRouter bölümü](../JEV.md#openrouter-üzerinden-jev-isteğe-bağlı). İlk taslak, isteğe bağlı bir embedding aday kaynağıyla birlikte avenoxai/avenoxbeyin#1177'de önerildi; bakımcının isteğiyle ayrıldı. Bu not yalnız Jev sağlayıcısını kapsar.
+Durum: uygulandı, dal `feat/jev-openrouter-provider`. Kullanıcı belgesi: [JEV.md, OpenRouter bölümü](../JEV.md#openrouter-üzerinden-jev-isteğe-bağlı). İlk taslak, isteğe bağlı bir embedding aday kaynağıyla birlikte beshN/beshNbeyin#1177'de önerildi; bakımcının isteğiyle ayrıldı. Bu not yalnız Jev sağlayıcısını kapsar.
 
 ## Sorun
 

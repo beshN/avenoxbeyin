@@ -3,7 +3,7 @@
 Beyin yerel önceliklidir: makineler arasında senkron kodu yoktur ve Beyin git kurmaz
 ([UPDATE](UPDATE.md)). Aynı vault'u iki bilgisayarda (ör. iş ve ev) git gibi bir araçla
 eşitliyorsan bu belge hangi dosyaların eşitleneceğini ve iki makinenin aynı gün nasıl
-çalışacağını anlatır ([#112](https://github.com/avenoxai/avenoxbeyin/issues/112)).
+çalışacağını anlatır ([#112](https://github.com/beshN/beshNbeyin/issues/112)).
 
 Telefon ya da tablet için dosya eşitleme servisli (iCloud, Obsidian Sync, diğerleri) kademeyi
 isteğe bağlı `beyin.py devices` komutuyla planlayabilirsin: [DEVICES.md](DEVICES.md). Komutu
@@ -190,7 +190,7 @@ yerine pull'u durdurabilir; her iki durumda da kurulumu kontrol etmeden devam et
    ve `git status --short` çıktısında beklenmedik silme/değişiklik olmadığını doğrula.
 
 Bu geçiş Git dosya takibini ayırır; doctor'ın izlenen tüm makine dosyalarını otomatik
-bulduğu anlamına gelmez ([#539](https://github.com/avenoxai/avenoxbeyin/issues/539)).
+bulduğu anlamına gelmez ([#539](https://github.com/beshN/beshNbeyin/issues/539)).
 
 `.beyin-runtime.json` yine de başka bir işletim sisteminden geldiyse (Windows'ta `C:\...`,
 macOS ya da Linux'ta `/...` yolu) bu makinede mutlak bir yol değildir. `beyin.py` o zaman bu
@@ -198,7 +198,7 @@ makinenin varsayılan state dizinini kullanır; her komut bunu stderr'e tek sat�
 (stdout ve `--json` çıktısı değişmez) ve `doctor` `pinned_state_not_absolute` olarak gösterir.
 Böyle bir vault'un hook dosyaları da öbür makinenin yollarını taşır; `doctor` onları `hook_paths`
 altında listeler, bu makinede kurulum ikisini birlikte düzeltir. Kurucu da böyle bir yolu değişmiş dosya saymaz, bu makinenin yoluyla yeniden
-yazar ([#249](https://github.com/avenoxai/avenoxbeyin/issues/249)). 3.8.1 ve öncesinin
+yazar ([#249](https://github.com/beshN/beshNbeyin/issues/249)). 3.8.1 ve öncesinin
 `beyin.py`'si bu yolu okuyamadığı için `beyin.py update` çalışmaz; bir kez yeni paketin
 kurucusunu çalıştır (`python3 scripts/install_v3.py --vault "<vault>"`; bu makinede özel
 state kullandıysan `--state` ile onu ver), sonra dosyayı `.gitignore`'a ekle.
@@ -271,17 +271,17 @@ göre sıralar, en yenisini korur.
   hafif `.presence/<session_id[:24]>.json` dosyaları ve makine-yerel runtime işaretleri ile
   senkronize edilir; oturum kapandığında (`SessionEnd`) dosya temizce silinir. Son 45 dakikada
   istem almamış oturum uyarıda sayılmaz; kalan işaret dosyası 24 saat sonra silinir
-  ([#205](https://github.com/avenoxai/avenoxbeyin/issues/205)).
+  ([#205](https://github.com/beshN/beshNbeyin/issues/205)).
   Oturumun kendi `.presence` kaydının zaman damgası ileri tarihliyse, bir sonraki gerçek istemde
   kayıt cihazın o anki saatiyle yenilenir.
 - **Çakışma çözülmeden oturum açma:** `pull --rebase` çakışmada durduğunda dosyada
   `<<<<<<<`, `=======`, `>>>>>>>` işaretleri kalır. `sync` bu üç işareti sırayla taşıyan
   dosyayı (receipt dahil) indekslemez ve `unresolved git conflict markers` uyarısıyla `degraded`
-  döner; dosya çözülene kadar bağlamdan çıkar ([#205](https://github.com/avenoxai/avenoxbeyin/issues/205)).
+  döner; dosya çözülene kadar bağlamdan çıkar ([#205](https://github.com/beshN/beshNbeyin/issues/205)).
   Kod bloğundaki işaretler de sayılır: notta alıntılanmış bir çakışma örneği de uyarı verir. Önce çakışmayı çöz (`git status` temiz olmalı), sonra
   oturum aç.
 - **Dosya senkron servisinin çakışma kopyaları:** iCloud, Dropbox, Syncthing, Google Drive gibi
-  servisler çakışmada iki tarafı iki dosya olarak bırakır ([#205](https://github.com/avenoxai/avenoxbeyin/issues/205)).
+  servisler çakışmada iki tarafı iki dosya olarak bırakır ([#205](https://github.com/beshN/beshNbeyin/issues/205)).
   `sync` hiçbir dosyayı taşımaz, silmez ya da yeniden adlandırmaz; hangi tarafın doğru olduğuna
   sen karar verirsin.
   - Servisin kendi damgasını taşıyan kopya (`Not (… conflicted copy …).md`, `Not (Case Conflict).md`,
@@ -418,13 +418,13 @@ Vault içindeki hook dosyaları kurulumun mutlak yollarını taşır (Python, `b
 `--state`). Kurulu bir vault başka bir klasöre ya da başka bir Windows hesabına taşınınca
 (`C:\Users\<eski>\...`) her yaşam döngüsü hook'u genel bir hatayla düşer. `doctor` bunu
 `hook_paths: stale` ve `needs_attention` olarak gösterir; her satır dosyayı, olayı ve eski
-yolu (`hook_script_missing`, `other_vault`, `python_missing`) verir ([#204](https://github.com/avenoxai/avenoxbeyin/issues/204)).
+yolu (`hook_script_missing`, `other_vault`, `python_missing`) verir ([#204](https://github.com/beshN/beshNbeyin/issues/204)).
 
 Çözüm, kurucuyu bu makinede yeni vault yoluyla yeniden çalıştırmaktır. Eski state klasörünü
 (ya da kopyasını) `--state` ile ver; kurulum kaydı oradadır ve kurucu yolları taşıyan
 yönetilen vault içi dosyaları yeniden üretir. State'teki indeks (`memory.sqlite3`) de kurulduğu vault yoluna
 bağlıdır ve başka bir yoldaki vault'a açılmaz. Vault taşındıysa bu bağı `--rebind-state`
-açıkça yeni yola çeker ([#593](https://github.com/avenoxai/avenoxbeyin/issues/593)):
+açıkça yeni yola çeker ([#593](https://github.com/beshN/beshNbeyin/issues/593)):
 
 ```text
 py -3 scripts/install_v3.py --vault "C:\Users\<yeni>\Beynim" --state "<eski state klasörü ya da kopyası>" --rebind-state
@@ -508,7 +508,7 @@ depo ve iki vault; Beyin her birine ayrı `--state` ile kuruldu.
 
 ## Satır sonu: `core.autocrlf=true` ve receipt'ler
 
-Bu kontrol [#205](https://github.com/avenoxai/avenoxbeyin/issues/205) için eklendi.
+Bu kontrol [#205](https://github.com/beshN/beshNbeyin/issues/205) için eklendi.
 Git for Windows varsayılanı `core.autocrlf=true`, `.gitattributes` ile sabitlenmeyen
 receipt dosyalarını CRLF olarak çıkarabilir. Güncel motor yeni özetleri LF ile yazar,
 CRLF/CR/LF farkını aynı receipt kabul eder ve eski kaynak dosyayı yeniden yazmaz.
@@ -545,7 +545,7 @@ Bu kimlik dosyasını vault ile eşitleme. `doctor` kimlik veya presence dosyas�
 
 `mutation-queue` komutu bu makinenin state klasöründe yerel bir kuyruk tutar. Cihazlar arası
 taşıma, cihaz yetkilendirmesi, onay protokolü ya da otomatik eşitleme yapmaz; bunlar
-[#205](https://github.com/avenoxai/avenoxbeyin/issues/205) altında açık tasarım işidir.
+[#205](https://github.com/beshN/beshNbeyin/issues/205) altında açık tasarım işidir.
 
 **Varsayılan olarak kapalıdır.** Her makinede ayrı açılır:
 

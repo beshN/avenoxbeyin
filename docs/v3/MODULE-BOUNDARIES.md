@@ -1,6 +1,6 @@
 # V3 kaynak ve dağıtım sınırları
 
-Bu envanter [#501](https://github.com/avenoxai/avenoxbeyin/issues/501) için
+Bu envanter [#501](https://github.com/beshN/beshNbeyin/issues/501) için
 hazırlık kaydıdır. İncelenen taban `0be8f9961e3bef7a312735cd7461c66ecdca760a`
 (V3.12.0). Aşağıdaki yollar ve semboller bu kaynaktaki mevcut davranışı gösterir;
 önerilen ayrıştırma sınırları kabul edilmiş bir yeni mimari değildir.

@@ -6,7 +6,7 @@ Hata bildirimleri, dokümantasyon düzeltmeleri, testler, kod incelemeleri ve ye
 
 ## 1. Başlamadan önce
 
-- [README](README.md) ve ilgili [V3 belgelerini](docs/v3/README.md) inceleyin; benzer [issue](https://github.com/avenoxai/avenoxbeyin/issues), [PR](https://github.com/avenoxai/avenoxbeyin/pulls) veya mevcut çözüm olup olmadığını kontrol edin.
+- [README](README.md) ve ilgili [V3 belgelerini](docs/v3/README.md) inceleyin; benzer [issue](https://github.com/beshN/beshNbeyin/issues), [PR](https://github.com/beshN/beshNbeyin/pulls) veya mevcut çözüm olup olmadığını kontrol edin.
 - Hata düzeltmesinde sorunun nasıl tekrarlandığını, özellik önerisinde hangi ihtiyacın karşılandığını açıklayın.
 - Yeni bağımlılık, büyük mimari değişiklik ve kapsamlı özellikler için **önce issue üzerinde görüş alışverişi yapın**. Aynı konuda koordinasyonsuz paralel PR'lardan kaçının.
 - **Tek PR, tek konu:** İlgisiz refactor veya biçimlendirme değişikliklerini aynı PR'a karıştırmayın. Küçük belge ve test düzeltmeleri için önceden issue açmak şart değildir. Büyük işi bağımlılıkları belirtilmiş, kendi başına doğrulanabilen küçük PR'lara bölün; birbirini bekleyen PR'ları ve çakışan paralel çalışmaları ilgili issue'da ilişkilendirin.

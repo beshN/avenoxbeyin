@@ -235,10 +235,10 @@ def state_location_lines(location):
         lines.append(prefix + 'bu kasa için paket yönlendirmesinin iki tarafında da kurulu bir state klasörü var (' +
                      ', '.join(plain_text(root) for root in location.get('sibling_state_roots') or []) +
                      '). Oturumun hangi yarıyı okuduğu paket içinde çalışıp çalışmamasına bağlı;'
-                     ' güncel olanı seçip taşıyın: https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/UPDATE.md')
+                     ' güncel olanı seçip taşıyın: https://github.com/beshN/beshNbeyin/blob/main/docs/v3/UPDATE.md')
     if 'pinned_in_package_container' in codes:
         lines.append(prefix + 'sabitlenmiş state klasörü MSIX paket kapsayıcısının (Packages\\...\\LocalCache) içinde;'
-                     ' paket sıfırlanır ya da başka kimlikle kurulursa bu yol kaybolur. Taşıma: https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/UPDATE.md')
+                     ' paket sıfırlanır ya da başka kimlikle kurulursa bu yol kaybolur. Taşıma: https://github.com/beshN/beshNbeyin/blob/main/docs/v3/UPDATE.md')
     if 'pin_resolves_elsewhere' in codes:
         lines.append(prefix + 'sabitlenmiş yol bu süreçte başka bir dizine çözümleniyor (' +
                      plain_text(location.get('pinned_resolves_here_to')) +
@@ -246,7 +246,7 @@ def state_location_lines(location):
     if 'pinned_state_not_absolute' in codes:
         lines.append(prefix + '.beyin-runtime.json içindeki state yolu bu makinede mutlak bir yol değil; başka bir'
                      ' işletim sisteminden eşitlenmiş olabilir. beyin.py bu makinenin varsayılan state klasörünü'
-                     ' kullanıyor. Kurulum dosyaları makineye özeldir, eşitlemeyin: https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/MULTI-MACHINE.md')
+                     ' kullanıyor. Kurulum dosyaları makineye özeldir, eşitlemeyin: https://github.com/beshN/beshNbeyin/blob/main/docs/v3/MULTI-MACHINE.md')
     if 'pinned_state_empty' in codes:
         lines.append(prefix + 'sabitlenmiş state klasöründe kurulum bulunamadı. Klasör taşındıysa kurucuyu yeni'
                      ' --state ile yeniden çalıştırın.')
@@ -260,7 +260,7 @@ def receipt_line_endings_lines(report):
     if isinstance(report, dict) and report.get('status') == 'warning':
         return ['Oturum kaydı satır sonu (bilgi): core.autocrlf=true ve receipts/ sabitlenmemiş; başka makineden gelen'
                 ' oturum kayıtları CRLF ile çıkıp çakışma hatasına yol açabilir.'
-                ' .gitattributes dosyasına "receipts/** -text" ekleyin: https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/MULTI-MACHINE.md']
+                ' .gitattributes dosyasına "receipts/** -text" ekleyin: https://github.com/beshN/beshNbeyin/blob/main/docs/v3/MULTI-MACHINE.md']
     return []
 
 

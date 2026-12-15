@@ -396,7 +396,7 @@
   "status": "unknown",
   "backup_verified": false,
   "remote_configured": false,
-  "guide": "https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/BACKUP.md",
+  "guide": "https://github.com/beshN/beshNbeyin/blob/main/docs/v3/BACKUP.md",
   "reason": "not_git_repository"
  },
  "receipt_line_endings": {

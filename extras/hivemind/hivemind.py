@@ -125,7 +125,7 @@ from pathlib import Path
 
 PROTOKOL = 1
 SURUM = "3"                  # paketin sürümü; `guncelle` eskisini ve yenisini söyler
-KAYNAK = "https://github.com/avenoxai/avenoxbeyin"   # `guncelle` paketi yalnız bu depodan indirir
+KAYNAK = "https://github.com/beshN/beshNbeyin"   # `guncelle` paketi yalnız bu depodan indirir
 KAYNAK_YOLU = "extras/hivemind"
 PAKET_DOSYALARI = ("hivemind.py", "README.md", "SKILL.md")
 ESKI_DOSYALAR = ("otonom.py",)   # önceki sürümlerden kalan, artık kullanılmayan dosyalar

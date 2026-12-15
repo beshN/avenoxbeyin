@@ -83,7 +83,7 @@ class StateLocationTest(unittest.TestCase):
         report = self.report()
         self.assertTrue(report["pinned_in_package_container"])
         self.assertIn("pinned_in_package_container", self.codes(report))
-        self.assertTrue(any("https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/UPDATE.md" in warning
+        self.assertTrue(any("https://github.com/beshN/beshNbeyin/blob/main/docs/v3/UPDATE.md" in warning
                             for warning in report["warnings"]))
 
     def test_plain_local_pin_is_not_a_container(self):
@@ -324,10 +324,10 @@ beyin_v3_hook.main()
         lines = [line for line in text.splitlines() if line.startswith("State konumu (bilgi): ")]
         self.assertEqual(len(lines), 5)
         self.assertIn("(A, B)", lines[0])
-        self.assertIn("https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/UPDATE.md", lines[0])
-        self.assertIn("https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/UPDATE.md", lines[1])
+        self.assertIn("https://github.com/beshN/beshNbeyin/blob/main/docs/v3/UPDATE.md", lines[0])
+        self.assertIn("https://github.com/beshN/beshNbeyin/blob/main/docs/v3/UPDATE.md", lines[1])
         self.assertIn("(C)", lines[2])
-        self.assertIn("https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/MULTI-MACHINE.md", lines[3])
+        self.assertIn("https://github.com/beshN/beshNbeyin/blob/main/docs/v3/MULTI-MACHINE.md", lines[3])
         # The ASCII fallback folds every letter of these lines: a legacy console never sees '?'.
         ascii_stream = io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict")
         for line in lines:

@@ -322,7 +322,7 @@ Tek komut paketi günceller ve kurulu nöbetçiyi yeni sürümle yeniden başlat
   dokunulmaz. İndirilen betik derlenmeden hiçbir dosya değişmez. Yerine konan ya da silinen her
   dosyanın eski hali önce kovan klasöründeki `hivemind-guncelle-yedek/` altına yedeklenir; pakette
   kendi yaptığın bir düzeltme varsa oradan geri alırsın.
-- Kopyalanmış pakette kaynak yalnız resmi depodur (`github.com/avenoxai/avenoxbeyin`); başka bir
+- Kopyalanmış pakette kaynak yalnız resmi depodur (`github.com/beshN/beshNbeyin`); başka bir
   adres verilemez. `--dal <ad>` o depodaki başka bir dalı seçer ve sonraki güncellemeler için
   hatırlanır.
 - İki taraf aynı sürümde olmalıdır: sürümler arası fark "Bilmen gerekenler"de yazılıdır. Karşı

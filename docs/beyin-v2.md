@@ -5,7 +5,7 @@
 > This file is your complete, self-contained build spec. Read it once, top to bottom, then execute
 > it phase by phase. You need no other context.
 >
-> Source: https://avenox.io/beyin.md · Repo: https://github.com/avenoxai/avenoxbeyin
+> Source: https://avenox.io/beyin.md · Repo: https://github.com/beshN/beshNbeyin
 
 ---
 
@@ -97,7 +97,7 @@ silently reused:
 
 ```powershell
 $BeyinRepo = Join-Path $env:TEMP ("avenoxbeyin-" + [guid]::NewGuid().ToString("N"))
-git clone https://github.com/avenoxai/avenoxbeyin.git $BeyinRepo
+git clone https://github.com/beshN/beshNbeyin.git $BeyinRepo
 if ($LASTEXITCODE -ne 0) { throw "avenoxbeyin klonlanamadi; kurulum baslatilmadi" }
 Set-Location $BeyinRepo
 ```
@@ -178,7 +178,7 @@ out loud and getting a yes.
 
 ```bash
 BEYIN_REPO="$(mktemp -d "${TMPDIR:-/tmp}/avenoxbeyin.XXXXXX")/avenoxbeyin" \
-  && git clone https://github.com/avenoxai/avenoxbeyin.git "$BEYIN_REPO" && cd "$BEYIN_REPO" && pwd
+  && git clone https://github.com/beshN/beshNbeyin.git "$BEYIN_REPO" && cd "$BEYIN_REPO" && pwd
 ```
 
 The clone goes into a fresh private folder every time. If any part of that line fails, treat it as a
@@ -392,7 +392,7 @@ without drift, so fetch them from the repo. Try this first:
 
 ```bash
 V="{{VAULT_PATH}}"
-RAW="https://raw.githubusercontent.com/avenoxai/avenoxbeyin/main/template/.claude"
+RAW="https://raw.githubusercontent.com/beshN/beshNbeyin/main/template/.claude"
 mkdir -p "$V/.claude/hooks/.state" "$V/.claude/scripts/.state" "$V/.claude/skills"
 OK=1
 for F in hooks/lib.sh hooks/session-start.sh hooks/prompt-counter.sh hooks/session-end.sh \
@@ -410,7 +410,7 @@ echo "motor: $OK"
 Also fetch the two skills, they are what makes the system diagnosable and importable:
 
 ```bash
-SK="https://raw.githubusercontent.com/avenoxai/avenoxbeyin/main/template/.claude/skills"
+SK="https://raw.githubusercontent.com/beshN/beshNbeyin/main/template/.claude/skills"
 mkdir -p "$V/.claude/skills/beyin-doktor" "$V/.claude/skills/gecmis-import"
 curl -fsSL "$SK/beyin-doktor/SKILL.md"  -o "$V/.claude/skills/beyin-doktor/SKILL.md"
 curl -fsSL "$SK/gecmis-import/SKILL.md" -o "$V/.claude/skills/gecmis-import/SKILL.md"

@@ -74,7 +74,7 @@ class LauncherBlockTextTest(unittest.TestCase):
         block = entrypoint_clone_block()
         self.assertNotIn("/tmp/avenoxbeyin", block)
         self.assertIn("mktemp -d", block)
-        self.assertIn("git clone https://github.com/avenoxai/avenoxbeyin.git", block)
+        self.assertIn("git clone https://github.com/beshN/beshNbeyin.git", block)
 
 
 SWIFT_STUB = r'''#!{python}

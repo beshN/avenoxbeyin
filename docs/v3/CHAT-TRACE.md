@@ -135,7 +135,7 @@ Defterde `written` veya `skipped` olan Claude Code oturumu, SessionStart'taki ka
 
 ### Codex oturumları için salt okunur prototip
 
-[#875](https://github.com/avenoxai/avenoxbeyin/issues/875) için bağımsız okuyucu,
+[#875](https://github.com/beshN/beshNbeyin/issues/875) için bağımsız okuyucu,
 `CODEX_HOME/sessions/**/rollout-*.jsonl` ve `state_5.sqlite` / `thread_history_1.sqlite`
 dosyalarından seçili vault'un oturumlarını tarar. Deneme yalnız hash, tarih, boyut ve
 sayıları döndürür. Hash ile seçilen tek oturumun filtrelenmiş dökümü bellekte hazırlanabilir.

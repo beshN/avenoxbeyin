@@ -53,7 +53,7 @@ class UpdateAfterStepsTest(unittest.TestCase):
         for store in ('.agents', '.claude'):
             skill = (self.vault / store / 'skills/beyin-doktor/SKILL.md').read_text(encoding='utf-8')
             self.assertIn(
-                'https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/'
+                'https://github.com/beshN/beshNbeyin/blob/main/docs/v3/'
                 'PREFERENCES.md#zamanlanmış-sağlık-denetimi-ve-bildirim', skill,
             )
             for path in ('PI.md', 'OPENBOT.md', 'PREFERENCES.md'):

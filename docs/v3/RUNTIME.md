@@ -150,7 +150,7 @@ Açık yerel aramada `context "Xorblat" --near-name` en az beş harfli bilinmeye
 
 Each wording ranks independently. Results alternate by rank, with the primary first at each rank. A repeated record ID keeps its first position. One final pack applies the requested limit and character budget. The wording that first contributes a record determines its excerpt. With `--share balanced`, the dominant-score comparison applies only to scores from the same wording. Compact `--list` retains its usual row limit and short snippets independently of the full-text budget. Its scores belong to the contributing wording. `unmatched_terms` describes the primary and `also_unmatched_terms` the alternate, both against the final delivered records. An empty delivery abstains. A partial lexical match can still be unrelated, so check the cited text. The extra wording adds up to one local ranking pass. There is no language detection, translation or automatic hook retry.
 
-Reported-by: @zPfizer ([#973](https://github.com/avenoxai/avenoxbeyin/issues/973)). @Srcanesen supplied the reverse-language examples in the same issue.
+Reported-by: @zPfizer ([#973](https://github.com/beshN/beshNbeyin/issues/973)). @Srcanesen supplied the reverse-language examples in the same issue.
 
 Per-turn retrieval first checks whether the previous topic still answers a short continuation.
 A verified continuation reads the saved sources (at most three) without also searching every passage.

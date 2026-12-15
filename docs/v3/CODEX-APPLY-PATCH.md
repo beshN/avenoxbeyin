@@ -1,6 +1,6 @@
 # Yakala: Codex `apply_patch` okuma sınırı ve Windows uyumluluğu
 
-Araştırma ve Linux ölçümü: **19 Ekim 2026 UTC**. İlgili upstream PR: [#384](https://github.com/avenoxai/avenoxbeyin/pull/384).
+Araştırma ve Linux ölçümü: **19 Ekim 2026 UTC**. İlgili upstream PR: [#384](https://github.com/beshN/beshNbeyin/pull/384).
 
 ## Sonuç ve uygulanan değişiklik
 

@@ -413,7 +413,7 @@ def state_location(vault: Path, state: Path, windows=None) -> dict:
             "machine. The installer pins an absolute path, so this one was written by another OS "
             "through a synced vault or edited by hand (#249); the installed beyin.py reads this "
             "machine's default state instead. Installation files are per machine and stay out of "
-            "the sync; see https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/MULTI-MACHINE.md.")
+            "the sync; see https://github.com/beshN/beshNbeyin/blob/main/docs/v3/MULTI-MACHINE.md.")
     elif resolve_state(vault, Path(pinned)) != resolved:
         report['warnings'].append('foreign_default_state: the synced default state belongs to another user or OS; '
                                   'this machine uses its local default. Reinstall here to bind lifecycle commands.')
@@ -428,7 +428,7 @@ def state_location(vault: Path, state: Path, windows=None) -> dict:
             "container (Packages\\...\\LocalCache). That path carries the package "
             "identity and goes away when the package is reset or reinstalled under another "
             "identity. Moving the state to a plain local directory is the durable fix; "
-            "see https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/UPDATE.md.")
+            "see https://github.com/beshN/beshNbeyin/blob/main/docs/v3/UPDATE.md.")
     if report["pin_resolves_elsewhere"] and windows:
         report["warnings"].append(
             "pin_resolves_elsewhere: this process resolves the pinned path to " + str(resolved) +
@@ -449,7 +449,7 @@ def state_location(vault: Path, state: Path, windows=None) -> dict:
             "state_split: this vault has an installed state root on both sides of the package "
             "redirect (" + ", ".join(report["sibling_state_roots"]) + "). Each one carries its own "
             "database, so which half a session reads depends on whether it runs inside the "
-            "package. Keep one and move it out of the container; see https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/UPDATE.md.")
+            "package. Keep one and move it out of the container; see https://github.com/beshN/beshNbeyin/blob/main/docs/v3/UPDATE.md.")
     return report
 
 
@@ -490,7 +490,7 @@ def doctor_git(vault, *args, timeout=2, user_config=False):
 def backup_advisory(vault: Path) -> dict:
     """Local configuration hint only; never contacts remotes or asserts a backup exists."""
     report = {'status': 'unknown', 'backup_verified': False, 'remote_configured': False,
-              'guide': 'https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/BACKUP.md'}
+              'guide': 'https://github.com/beshN/beshNbeyin/blob/main/docs/v3/BACKUP.md'}
 
     def run(*args):
         return doctor_git(vault, *args)
@@ -542,7 +542,7 @@ def receipt_line_endings(vault: Path) -> dict:
                 "warning": "line_endings: core.autocrlf=true and receipts/ is not pinned, so a receipt synced "
                            "from another machine can be checked out as CRLF. Current receipt identity accepts "
                            "newline-only changes; older clients may report collisions. Add 'receipts/** -text' to the "
-                           "vault's .gitattributes and check the receipts out again; see https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/MULTI-MACHINE.md."}
+                           "vault's .gitattributes and check the receipts out again; see https://github.com/beshN/beshNbeyin/blob/main/docs/v3/MULTI-MACHINE.md."}
     except Exception as exc:  # no git, a hung git or a broken config must never hide the rest of doctor
         return {"status": "unavailable", "error": type(exc).__name__}
 
@@ -659,7 +659,7 @@ ERROR_HINTS = {
     "runtime belongs to another vault": (
         "Bu state baska bir vault yoluna bagli. Vault tasindiysa ya da adi degistiyse paketteki kurucuyu "
         "yeni vault yolu, ayni --state ve --rebind-state ile calistir; eski yol hala duruyorsa kurucu reddeder. "
-        "Ayrinti: https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/MULTI-MACHINE.md"),
+        "Ayrinti: https://github.com/beshN/beshNbeyin/blob/main/docs/v3/MULTI-MACHINE.md"),
 }
 # A sandboxed client (a workspace-write profile, a restricted Windows token) can run the CLI in the
 # vault but not write the runtime state outside it. The hook already answers that case from the
@@ -1129,7 +1129,7 @@ def hook_paths(vault: Path, state: Path | None = None, *, limit: int | None = 20
                           "from another machine). Run the installer again on this machine with this vault; if the "
                           "vault moved from another account or folder, pass the old state folder (or a copy) with "
                           "--state, and --rebind-state when the installer asks for it. Keep hook files out of sync: "
-                          "https://github.com/avenoxai/avenoxbeyin/blob/main/docs/v3/MULTI-MACHINE.md")
+                          "https://github.com/beshN/beshNbeyin/blob/main/docs/v3/MULTI-MACHINE.md")
     return result
 
 

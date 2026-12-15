@@ -190,7 +190,7 @@ or inspect other devices. It performs no sync, repair or deletion. Redirected
 receipt paths, unsupported index formats and SQLite journal sidecars produce
 an error. With sidecars present, retry when the index is idle. Counts describe
 the inspected locations only. The original report and preview proposal came
-from EmreTekir in [#948](https://github.com/avenoxai/avenoxbeyin/issues/948).
+from EmreTekir in [#948](https://github.com/beshN/beshNbeyin/issues/948).
 
 **Forget one receipt.** Inspect first, then use the same filename hash to apply the deletion.
 

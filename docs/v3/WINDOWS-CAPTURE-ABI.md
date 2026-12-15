@@ -284,7 +284,7 @@ ve mevcut UIA hyperlink sinirlari korunur. Arc/Samsung Windows okuyuculari, exac
 provider agaci cihazda olculmeden bu izin listesine eklenmedi. [B10]
 
 Opera Air'de soguk web erisilebilirligini tek UIA istegiyle uyandirma,
-[#399](https://github.com/avenoxai/avenoxbeyin/pull/399) ayri calismasidir. Bu yama o degisikligi
+[#399](https://github.com/beshN/beshNbeyin/pull/399) ayri calismasidir. Bu yama o degisikligi
 icermez; `_opera_snapshot` tarafina wake/retry/bekleme eklenmemistir. Ortak yolu kullanan
 Yandex ve sema dogrulamasi gereken Chromium icin soguk/sicak saglayici olcumu ayrica gerekir.
 #399 daha sonra birlesirse ortak yardimcinin tum cagricilari tekrar olculmelidir.

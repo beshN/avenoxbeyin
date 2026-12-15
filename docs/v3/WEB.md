@@ -1,8 +1,8 @@
 # İsteğe bağlı yerel web görünümü
 
 `beyin.py web`, vault'un görevlerini, son receipt'lerini, hafıza dosyalarının boyutunu ve
-doktor özetini tarayıcıda gösteren küçük bir yerel sunucudur ([#371](https://github.com/avenoxai/avenoxbeyin/issues/371),
-[#423](https://github.com/avenoxai/avenoxbeyin/pull/423)). Tamamen isteğe bağlıdır: kurulum,
+doktor özetini tarayıcıda gösteren küçük bir yerel sunucudur ([#371](https://github.com/beshN/beshNbeyin/issues/371),
+[#423](https://github.com/beshN/beshNbeyin/pull/423)). Tamamen isteğe bağlıdır: kurulum,
 güncelleme ve hook'lar onu hiçbir zaman başlatmaz; masaüstü kısayolu ya da arka plan servisi
 kurulmaz. Yalnız sen komutu çalıştırınca açılır.
 

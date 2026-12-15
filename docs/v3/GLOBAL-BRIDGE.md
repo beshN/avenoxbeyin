@@ -1,7 +1,7 @@
 # Vault dışındaki oturumlar için opsiyonel köprü
 
 Normal V3 kurulumu yalnız vault içindeki hook ayarlarını yönetir. Başka proje
-klasörlerindeki oturumları göremez. [Issue #41](https://github.com/avenoxai/avenoxbeyin/issues/41)
+klasörlerindeki oturumları göremez. [Issue #41](https://github.com/beshN/beshNbeyin/issues/41)
 bu sınırı ve eksik proje kökenini bildirdi. Paketle gelen bu sarmalayıcı açıkça
 seçilen proje klasörleri için bağlantı sağlar; varsayılan kurulum değişmez.
 
@@ -140,7 +140,7 @@ Vault'u başka klasöre ya da kullanıcı hesabına taşıdıysan önce
 [taşıma ve state bağını yenileme adımlarını](MULTI-MACHINE.md#vaultu-başka-klasöre-ya-da-hesaba-taşımak)
 tamamla. Vault kurulumu ve `--rebind-state`, genel istemci ayarlarındaki köprü
 komutlarını yeniden yazmaz. Genel komutlar eski `beyin_v3_bridge.py` ve `--vault`
-yolunu çağırmaya devam eder ([#618](https://github.com/avenoxai/avenoxbeyin/issues/618)).
+yolunu çağırmaya devam eder ([#618](https://github.com/beshN/beshNbeyin/issues/618)).
 
 - Otomatik köprü kurduğun her harness için **yeni vault klasöründe** önceki
   `bridge --install` komutunu yeniden çalıştır. Önceden seçtiğin bütün `--project-root`

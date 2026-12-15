@@ -164,7 +164,7 @@ class ReceiptCliTest(unittest.TestCase):
                 self.assert_parse_error([flag], 'expected one argument')
 
     def test_links_name_external_results_beside_vault_refs(self):
-        pull = 'https://github.com/avenoxai/avenoxbeyin/pull/320#issuecomment-1'
+        pull = 'https://github.com/beshN/beshNbeyin/pull/320#issuecomment-1'
         flags = self.submit('--harness', 'claude', '--event-id', 'linked', '--summary', 'PR açıldı.',
                             '--ref', 'notes/ilk.md', '--link', pull, '--link', 'http://örnek.test/a:b', '--link', pull)
         saved = self.saved('linked')

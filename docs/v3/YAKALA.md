@@ -352,7 +352,7 @@ bitiyorsa kabul edilir; mevcut Opera renderer/MSAA yolu kullanilir. Ozel portabl
 bu kurala uymuyorsa destek verilmez. Arc/Samsung'in Windows okuyucusu henuz etkin degildir.
 
 Opera Air soguk erisilebilirlik olcumu ve tek UIA uyandirma istegi ayri
-[#399](https://github.com/avenoxai/avenoxbeyin/pull/399) calismasidir; bu ekleme o PR'yi
+[#399](https://github.com/beshN/beshNbeyin/pull/399) calismasidir; bu ekleme o PR'yi
 icermiyor. Yandex ortak renderer yolunu kullandigi icin soguk/sicak saglayici sonucu ve
 #399 oncesi/sonrasi ayrica olculmelidir. Eski Opera Air sonucu yeni tarayicilar icin kanit degildir.
 
@@ -930,7 +930,7 @@ açıktır (Claude `WebSearch`, Codex `web_search="live"`). `bypassPermissions` 
 Önceki dalın bakımcı ölçümü (18.10.2026; Claude Code 2.1.302, Codex 0.160.0, macOS): `kisitli` ağda Claude oturumunun araç listesi
 yalnız altı `mcp__yakala__*` aracıdır, `acik` ağda buna `WebSearch` eklenir; Bash ve dosya araçları
 yoktur. `kisitli` ağda model URL'ye not metni ekleyince köprü adresi reddetti. Bu kayıt güncel
-dalın Windows üzerinde ölçümü değildir. [#384 bakımcı yorumu](https://github.com/avenoxai/avenoxbeyin/pull/384#issuecomment-6243678257)
+dalın Windows üzerinde ölçümü değildir. [#384 bakımcı yorumu](https://github.com/beshN/beshNbeyin/pull/384#issuecomment-6243678257)
 
 Önceki `read-only` profilinin ölçümü (19.10.2026 Türkiye saati; 18.10.2026 23:12-23:14 UTC): resmî Linux Codex 0.155.1,
 boş/geçici `CODEX_HOME`, zararsız test dosyaları ve yerel sahte Responses API kullanıldı.
@@ -1192,9 +1192,9 @@ incelenmiştir (UTC kayıtları 18.10.2026). Adlı Codex izin profili araştırm
 ikiliyle regresyon **19.10.2026 UTC** tarihinde yapıldı. CLI seçenekleri değişebilir;
 belge desteği bu bilgisayarda canlı çalıştırma kanıtı değildir.
 
-- İnceleme: [#384 ana yorum](https://github.com/avenoxai/avenoxbeyin/pull/384#issuecomment-6243678257),
-  [özellik tablosu ek notu](https://github.com/avenoxai/avenoxbeyin/pull/384#issuecomment-6243771486),
-  [#383 merge yorumu](https://github.com/avenoxai/avenoxbeyin/pull/383#issuecomment-6243513321),
+- İnceleme: [#384 ana yorum](https://github.com/beshN/beshNbeyin/pull/384#issuecomment-6243678257),
+  [özellik tablosu ek notu](https://github.com/beshN/beshNbeyin/pull/384#issuecomment-6243771486),
+  [#383 merge yorumu](https://github.com/beshN/beshNbeyin/pull/383#issuecomment-6243513321),
   tümü 18.10.2026 UTC.
 - Codex 0.155.1: [resmî binary](https://github.com/openai/codex/releases/tag/rust-v0.155.1),
   [özellik adları](https://github.com/openai/codex/blob/rust-v0.155.1/codex-rs/features/src/lib.rs),

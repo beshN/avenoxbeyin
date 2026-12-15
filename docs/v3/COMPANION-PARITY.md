@@ -20,13 +20,13 @@ Kaynaklar: `scripts/install_v3.py`, `template/CLAUDE.md`,
 `template/.claude/hooks/session-start.sh`, `template/.claude/scripts/compile.py`,
 `template/.claude/scripts/beyin_v3_hook.py`, `template/.agents/skills/beyin/SKILL.md`.
 
-[Issue #27](https://github.com/avenoxai/avenoxbeyin/issues/27) boş SessionStart sorgusunda
+[Issue #27](https://github.com/beshN/beshNbeyin/issues/27) boş SessionStart sorgusunda
 ilişki kaynaklarının seçilmediğini doğrudan raporladı. Önceki #29 düzeltmesi dört dosyayı
 önceliklendirdi ama Core/Soul ve eksik kurulum/öğrenme protokolünü tamamlamadı.
-[Issue #21](https://github.com/avenoxai/avenoxbeyin/issues/21) ise V2'nin Threads gövdesini
+[Issue #21](https://github.com/beshN/beshNbeyin/issues/21) ise V2'nin Threads gövdesini
 kaybettiğini gösterir: V2'nin hatalı satır filtresi geri getirilmedi. Windows hook
 arızaları da algılanan unutkanlığa katkı yapmış olabilir; bunlar V3.0.2'de ayrı olarak
-düzeltildi. Yeni [#32](https://github.com/avenoxai/avenoxbeyin/issues/32) raporu V3.0.1
+düzeltildi. Yeni [#32](https://github.com/beshN/beshNbeyin/issues/32) raporu V3.0.1
 kurulumunu anlatır; V3.0.2'de tekrar üretildiği varsayılmadı.
 
 ## Kurulum ve veri koruması
@@ -47,7 +47,7 @@ bağlamda bütün dosyanın sığacağı iddia edilmez: kırpılan kaynağa okum
 Private/untrusted ve indekslendikten sonra değişmiş kayıtlar otomatik bağlamdan dışlanır.
 `no_memory` olayları bağlam enjekte etmez ve kuyruğa yazılmaz.
 
-Bütçe paylaşımı ([#45](https://github.com/avenoxai/avenoxbeyin/issues/45)): `Kurallar.md`
+Bütçe paylaşımı ([#45](https://github.com/beshN/beshNbeyin/issues/45)): `Kurallar.md`
 ve `Last-Session.md` eşit paylaşımdan önce bir taban pay alır; kurallar dosyası sığmadığında
 yalnız sonu değil, başı ve sonu birlikte gelir ve aradaki işaret kaç karakterin atlandığını
 ve dosyayı okumak gerektiğini söyler. Kesme satır sınırındadır, yarım kural gelmez. Bilgi
@@ -101,7 +101,7 @@ durum bırakacaksa konular dosyadaki sırayla tam kısa görünümleriyle gelir,
 başlıklar ve aynı işaret; böylece alan büyüdükçe görünen sonraki adım sayısı azalmaz.
 
 `CLAUDE.md` içindeki bir `@yol` başvurusu, o dosyanın geçerli istemci oturumunda
-başarıyla yüklendiğini kanıtlamaz ([#610](https://github.com/avenoxai/avenoxbeyin/issues/610)).
+başarıyla yüklendiğini kanıtlamaz ([#610](https://github.com/beshN/beshNbeyin/issues/610)).
 Örneğin Claude Code'un [`claudeMdExcludes`](https://code.claude.com/docs/en/settings-reference#claudemdexcludes)
 ayarı başvuruyu içeren talimat dosyasını dışlayabilir. Bu yüzden başlangıç, devam,
 sıkıştırma sonrası ve süreklilik sorularında companion kaynakları normal kaynak doğrulama,
@@ -117,7 +117,7 @@ küçülen bütçeyle tekrarlanır. Hook'un ayrı bildirimleri de karakter büt�
 sondaki güvenlik kesmesinin companion kaynaklarını kaybetmesine güvenilmez.
 
 Bu paylaşımdan önce companion dosyaları kaynak doğrulamalı anlık görüntüden 200.000
-karakterlik bir üst sınırla okunur ([#374](https://github.com/avenoxai/avenoxbeyin/issues/374)).
+karakterlik bir üst sınırla okunur ([#374](https://github.com/beshN/beshNbeyin/issues/374)).
 Payından kısa kalan dosya artanı uzun dosyalara bırakır; böylece kural kırpması ve
 `rules X-Y (n of N)` işaretindeki numaralar dosyanın tam metni üzerinden hesaplanır.
 Önceden pay eşit bölünüyordu ve yaklaşık 40.000 karakteri aşan bir `Kurallar.md` bu
@@ -126,7 +126,7 @@ kuralları kesik metinden sayıyordu. Üst sınırı aşan bir `Kurallar.md` art
 başı ve sonuyla tutulur; `Journal.md` en yeni kayıtlar altta olduğu için sonuyla tutulmaya
 devam eder.
 
-Kapsamlı kurallar (#333, [#375](https://github.com/avenoxai/avenoxbeyin/issues/375)): tek bir
+Kapsamlı kurallar (#333, [#375](https://github.com/beshN/beshNbeyin/issues/375)): tek bir
 projeye ya da alana ait düzeltme `projects/<proje>/Kurallar.md` dosyasına yazılır; global
 `Kurallar.md` içinde en çok `[kapsam: <proje>]` etiketli tek satırlık işaretçi kalır. Etiket
 `[kapsam: ...]` ya da `[scope: ...]` biçimindedir (köşeli parantezsiz `kapsam: ad` da tanınır;
@@ -141,14 +141,14 @@ ekler. Sembolik bağ ve vault dışına çıkan yol okunmaz; dosya indekslenmiş
 olmayan bir kaynak olmalıdır. Claude Code kanca girdisinde `project` alanı göndermez: orada
 etiketli kurallar da açılışa girer ve proje dosyası otomatik gelmez. Bu yüzden işaretçi satırı
 ajana dosyayı ne zaman açacağını söyler. Etkin projeyi `cwd` üzerinden bulma ayrı bir iştir
-([#288](https://github.com/avenoxai/avenoxbeyin/issues/288)).
+([#288](https://github.com/beshN/beshNbeyin/issues/288)).
 
 ## Bilgi haritası ve isteğe bağlı `INDEKS.md` (#595)
 
 Açılıştaki bilgi haritası varsayılan olarak `knowledge/index.md` dosyasıdır: derleyicinin
 tuttuğu makale listesi. Bilgi tabanı büyüdükçe bu liste haritanın payında (companion kaynakları
 sığarken en fazla 1.500, kırpılırken en fazla 600 karakter) kesilir ve alttaki satırlar görünmez
-olur. [#595](https://github.com/avenoxai/avenoxbeyin/issues/595) bunun yerine yazarın elle
+olur. [#595](https://github.com/beshN/beshNbeyin/issues/595) bunun yerine yazarın elle
 tuttuğu kısa bir yönlendirme kartını önerdi: her satır notun ne olduğunu ve ne zaman açılacağını
 söyler, içerikler açılışa girmez.
 
@@ -187,7 +187,7 @@ konu dosyaları için bir kart, taslak üreten bir script ya da `doctor` denetim
 
 ## Boyut sınırı ve arşivleme (#96)
 
-[Issue #96](https://github.com/avenoxai/avenoxbeyin/issues/96) beş haftalık bir kasada
+[Issue #96](https://github.com/beshN/beshNbeyin/issues/96) beş haftalık bir kasada
 `Last-Session.md` dosyasının yaklaşık 94.000, `Threads.md` dosyasının yaklaşık 57.000
 karaktere büyüdüğünü raporladı. Bağlam bütçesi bu dosyaları kırpıyordu, fakat kırpma işareti
 ajanı dosyanın tamamını okumaya yönlendiriyordu ve büyüme hiçbir çıktıda görünmüyordu. Kök

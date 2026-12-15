@@ -230,7 +230,7 @@ baytları ve mtime'ı koruyarak başarıyla tekrarlanır. Gerçek kullanıcı ya
 sonrasında aynı anahtar yeniden uygulanmaz, çakışma döner. Kesintiden sonraki
 ilk toparlanmada kaynak için de bayt ve mtime korunumu ayrıca ölçülür.
 
-`tests/v3_homepage_policy_test.py`, [kaynak politikası incelemesindeki](https://github.com/avenoxai/avenoxbeyin/pull/647#issuecomment-6826486112)
+`tests/v3_homepage_policy_test.py`, [kaynak politikası incelemesindeki](https://github.com/beshN/beshNbeyin/pull/647#issuecomment-6826486112)
 önceden kopyalanmış değer örneğini eski adayda başarısız olarak üretir. Normal
 ve kurulu sürümde politika daralması öncesi/sonrası yerel arama, indeks,
 kaynak anlık görüntüsü ve manuel/otomatik uzak kartlar sınanır. Dört Jev
