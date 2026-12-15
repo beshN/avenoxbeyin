@@ -57,6 +57,9 @@ class AgyKayitli(surucu_agy.AgySurucu):
     def kapat(self):
         pass
 
+    def canli(self):
+        return True
+
     def cevap(self, kimlik):
         return [m for m in self.yazilan if "method" not in m and m.get("id") == kimlik]
 

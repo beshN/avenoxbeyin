@@ -109,6 +109,7 @@ class _Oturum:
         self.model = None
         self.cwd = None
         self.ek_onsoz = ""
+        self.hazir = threading.Event()  # sürücü başlatma bitti (başarılı ya da değil)
 
 
 class OturumYoneticisi:
@@ -179,9 +180,31 @@ class OturumYoneticisi:
     def _al(self, oturum: str) -> _Oturum:
         with self._kilit:
             o = self._acik.get(oturum)
+        if o is not None and o.surucu is not None and not self._canli(o.surucu):
+            self._olu_surucuyu_birak(o)
+            o = None
         if o is None or o.surucu is None:
             raise HataYanit("oturum_kapali", f"Oturum açık değil: {oturum}")
         return o
+
+    @staticmethod
+    def _canli(s) -> bool:
+        try:
+            return bool(s.canli())
+        except Exception:
+            return True
+
+    def _olu_surucuyu_birak(self, o: _Oturum) -> None:
+        """Süreci ölmüş sürücüyü kapatır ve oturumu kapalı sayar: sonraki `ac` aynı model oturumundan sürdürür."""
+        with self._kilit:
+            s, o.surucu = o.surucu, None
+            if self._acik.get(o.kimlik) is o:
+                self._acik.pop(o.kimlik, None)
+        if s is not None:
+            try:
+                s.kapat()
+            except Exception:
+                pass
 
     def _surucu_baslat(self, o: _Oturum, model: str, mod: str, devam, ek_onsoz="") -> bool:
         onsoz, _ = _baglam().onsoz_kur(o.is_)
@@ -216,20 +239,31 @@ class OturumYoneticisi:
         return True
 
     # -- genel yöntemler ----------------------------------------------------
-    def ac(self, is_: str, model: str, mod: str = "onayli", oturum: str | None = None, *,
+    def ac(self, is_: str, model: str, mod: str | None = None, oturum: str | None = None, *,
            ust: str | None = None, cwd: str | None = None, ek_onsoz: str = "", baslik: str | None = None,
            ek_meta: dict | None = None) -> dict:
+        """`mod` verilmezse: var olan oturumda kayıtlı mod, yeni oturumda "onayli"."""
         if model not in MODELLER:
             raise HataYanit("gecersiz_model", f"Geçersiz model: {model}")
-        if mod not in MODLAR:
+        if mod is not None and mod not in MODLAR:
             raise HataYanit("gecersiz_mod", f"Geçersiz mod: {mod}")
         is_kaydi = self.depo.al(is_)
+        bekle = None
+        with self._kilit:
+            mevcut = self._acik.get(oturum) if oturum else None
+            if mevcut is not None and mevcut.surucu is None and not mevcut.hazir.is_set():
+                bekle = mevcut  # aynı oturum için başka bir `ac` sürücüyü başlatıyor
+        if bekle is not None:
+            bekle.hazir.wait(300)
         with self._kilit:
             if oturum:
                 meta = self._meta_oku(oturum)
                 mevcut = self._acik.get(oturum)
                 if mevcut is not None and mevcut.surucu is not None:
-                    return meta
+                    if self._canli(mevcut.surucu):
+                        return meta
+                    self._olu_surucuyu_birak(mevcut)
+                mod = mod or (meta.get("mod") if meta.get("mod") in MODLAR else "onayli")
                 devam = meta.get("model_oturumu") if meta.get("model") == model else None
                 meta.update(model=model, mod=mod)
                 if ek_meta:
@@ -237,6 +271,7 @@ class OturumYoneticisi:
                 if meta.get("durum") == "yarida":
                     meta["durum"] = "bos"
             else:
+                mod = mod or "onayli"
                 meta = {"kimlik": "o-" + uuid.uuid4().hex[:10], "is": is_, "model": model, "mod": mod,
                         "baslik": "", "olusturma": _simdi(), "model_oturumu": None, "durum": "bos",
                         "anlikler": []}
@@ -254,10 +289,12 @@ class OturumYoneticisi:
             o.cwd = cwd or meta.get("cwd")
             o.ek_onsoz = ek_onsoz or ""
             self._acik[o.kimlik] = o
-        if not self._surucu_baslat(o, model, mod, devam):
-            with self._kilit:
-                self._acik.pop(o.kimlik, None)
-            return self._meta_oku(o.kimlik)
+        try:
+            if not self._surucu_baslat(o, model, mod, devam):
+                with self._kilit:
+                    self._acik.pop(o.kimlik, None)
+        finally:
+            o.hazir.set()
         return self._meta_oku(o.kimlik)
 
     def gonder(self, oturum: str, metin: str) -> dict:
@@ -274,7 +311,8 @@ class OturumYoneticisi:
         with self._kilit:
             meta = self._meta_oku(oturum)
             if not meta.get("baslik"):
-                meta["baslik"] = metin.strip().splitlines()[0][:60] if metin.strip() else ""
+                ilk = metin.strip().splitlines()[0] if metin.strip() else ""
+                meta["baslik"] = isci_yonet().gizle(ilk)[:60]
                 self._meta_yaz(meta)
             if meta["durum"] == "calisiyor":
                 o.kuyruk.append(metin)
@@ -293,11 +331,17 @@ class OturumYoneticisi:
                     pass
             meta["durum"] = "calisiyor"
             self._meta_yaz(meta)
+        s = o.surucu
         try:
-            o.surucu.gonder(metin)
+            if s is None:
+                raise SurucuHatasi("protokol", "Oturum kapandı")
+            s.gonder(metin)
         except SurucuHatasi as e:
-            self._kaydet(o.kimlik, olaylar.hata(e.mesaj, e.hata_turu))
-            self._kaydet(o.kimlik, olaylar.tur_bitti("hata", hata_turu=e.hata_turu, mesaj=e.mesaj))
+            # _olay üzerinden: _tur_bitti çalışır, durum "calisiyor"da takılı kalmaz.
+            self._olay(o.kimlik, olaylar.hata(e.mesaj, e.hata_turu))
+            self._olay(o.kimlik, olaylar.tur_bitti("hata", hata_turu=e.hata_turu, mesaj=e.mesaj))
+            if s is not None and not self._canli(s):
+                self._olu_surucuyu_birak(o)
 
     def durdur(self, oturum: str) -> None:
         self._al(oturum).surucu.durdur()
@@ -482,6 +526,8 @@ class OturumYoneticisi:
         if o is None:
             return
         tur = olay.get("tur")
+        if tur in ("arac", "onay_iste"):
+            olay = self._yollari_duzelt(o, olay)
         if tur == "hata":
             o.hata_goruldu = True
         if tur == "metin_parca":
@@ -503,17 +549,58 @@ class OturumYoneticisi:
             except Exception as e:
                 print(f"[oturum] olay dinleyici hatası: {type(e).__name__}", file=sys.stderr)
 
+    def _is_yolu(self, o: _Oturum, yol: str) -> tuple:
+        """(gösterilecek yol, iş klasörü dışında mı). İçerideyse iş klasörüne göre POSIX göreli yol; göreli
+        sürücü yolları sürücünün cwd'sine göre çözülür. Dışarıdaysa mutlak kalır."""
+        taban = o.cwd or o.is_["klasor"]
+        mutlak = os.path.abspath(os.path.join(taban, yol))
+        try:
+            rel = Path(os.path.realpath(mutlak)).relative_to(os.path.realpath(o.is_["klasor"]))
+        except (ValueError, OSError):
+            return mutlak, True
+        return (rel.as_posix() if rel.parts else "."), False
+
+    def _yollari_duzelt(self, o: _Oturum, olay: dict) -> dict:
+        """Araç/onay olaylarındaki yollar tek yerde iş klasörüne göre göreli yapılır (UI ve servis göreli bekler).
+        Klasör dışı yollar mutlak kalır ve `klasor_disi`nde listelenir. `girdi`/`ayrinti`/`yollar` olduğu gibi."""
+        eslesme = {}
+        disari = []
+        for yol in olay.get("dosyalar") or []:
+            if isinstance(yol, str) and yol:
+                yeni, dis = self._is_yolu(o, yol)
+                eslesme[yol] = yeni
+                if dis:
+                    disari.append(yeni)
+        if olay.get("tur") == "onay_iste":
+            for yol in olay.get("yollar") or []:
+                if isinstance(yol, str) and yol and yol not in eslesme:
+                    eslesme[yol] = self._is_yolu(o, yol)[0]
+        if not eslesme:
+            return olay
+        olay = dict(olay)
+        if olay.get("dosyalar"):
+            olay["dosyalar"] = [eslesme.get(y, y) for y in olay["dosyalar"]]
+        if isinstance(olay.get("ozet"), str) and olay["ozet"] in eslesme:
+            olay["ozet"] = eslesme[olay["ozet"]]
+        if disari:
+            olay["klasor_disi"] = disari
+        return olay
+
     def _tur_bitti(self, o: _Oturum, olay: dict) -> None:
         with self._kilit:
             sonraki = None
-            if olay.get("durum") == "tamam" and o.kuyruk:
+            if olay.get("durum") == "tamam" and o.kuyruk and o.surucu is not None:
                 sonraki = o.kuyruk.pop(0)
             else:
                 o.kuyruk.clear()
             o.bekleyen.clear()
-            self._meta_guncelle(o.kimlik, durum="bitti")
-        if sonraki is not None and o.surucu is not None:
-            self._tur_baslat(o, sonraki)
+            if sonraki is None:
+                self._meta_guncelle(o.kimlik, durum="bitti")
+            # sıradaki varsa durum "calisiyor" kalır: araya giren yeni mesaj sıraya girer, sıra bozulmaz
+        if sonraki is not None:
+            # Bu çağrı sürücünün okuyucu iş parçacığında: gonder() yanıtı aynı okuyucudan bekleyebilir (codex
+            # turn/start). Okuyucuyu kilitlememek için sıradaki tur ayrı iş parçacığında başlar.
+            threading.Thread(target=self._tur_baslat, args=(o, sonraki), daemon=True).start()
 
     def _boyu_anahtari(self, o: _Oturum, olay: dict):
         """Oturum boyu iznin anahtarı: tam komut ya da araç + çözülmüş mutlak yollar. Model yazımı metin değil.

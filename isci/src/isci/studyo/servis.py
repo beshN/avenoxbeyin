@@ -145,7 +145,8 @@ def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None,
         kimlik, = al(p, "kimlik")
         return depo.guncelle(kimlik, **{k: v for k, v in p.items() if k != "kimlik"})
 
-    servis.kaydet("is.olustur", is_olustur)
+    # Beyin bağlama ≤ 600 sn sürebilir: okuma döngüsünü (onay.ver, durdur) bekletmesin.
+    servis.kaydet("is.olustur", is_olustur, arka_plan=True)
     servis.kaydet("is.guncelle", is_guncelle)
     servis.kaydet("is.kaldir", lambda p: depo.kaldir(al(p, "kimlik")[0]) or {"tamam": True})
 
@@ -173,13 +174,15 @@ def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None,
 
         def oturum_ac(p):
             is_, model = al(p, "is", "model")
-            return y.ac(is_, model, p.get("mod") or "onayli", p.get("oturum"))
+            return y.ac(is_, model, p.get("mod") or None, p.get("oturum"))  # mod yoksa kayıtlı mod
 
-        servis.kaydet("oturum.ac", oturum_ac)
+        # Sürücü başlatma (agy ≤ 120 sn + Beyin bağlamı) ve model geçişi yavaştır: arka planda.
+        servis.kaydet("oturum.ac", oturum_ac, arka_plan=True)
         servis.kaydet("oturum.gonder", lambda p: y.gonder(*al(p, "oturum", "metin")))
         servis.kaydet("oturum.durdur", lambda p: y.durdur(al(p, "oturum")[0]) or {"tamam": True})
         servis.kaydet("oturum.mod", lambda p: y.mod(*al(p, "oturum", "mod")) or {"tamam": True})
-        servis.kaydet("oturum.model", lambda p: y.model(*al(p, "oturum", "model")) or {"tamam": True})
+        servis.kaydet("oturum.model", lambda p: y.model(*al(p, "oturum", "model")) or {"tamam": True},
+                      arka_plan=True)
         servis.kaydet("oturum.olaylar", lambda p: y.olaylar(al(p, "oturum")[0]))
         servis.kaydet("oturum.kapat", lambda p: y.kapat(al(p, "oturum")[0]) or {"tamam": True})
         servis.kaydet("onay.ver", lambda p: y.onay(*al(p, "oturum", "onay", "karar")))

@@ -128,6 +128,9 @@ class OturumTesti(unittest.TestCase):
         self.assertEqual(self.surucu().gonderilen, ["bir"])
         self.assertEqual([e["metin"] for e in self.y.olaylar(o) if e["tur"] == "kullanici"], ["bir", "iki"])
         self.olay_gonder(olaylar.tur_bitti("tamam"))
+        son = time.time() + 5  # sıradaki tur okuyucu dışında, ayrı iş parçacığında başlar
+        while self.surucu().gonderilen != ["bir", "iki"] and time.time() < son:
+            time.sleep(0.01)
         self.assertEqual(self.surucu().gonderilen, ["bir", "iki"])
         self.assertEqual(self.meta(o)["durum"], "calisiyor")
 

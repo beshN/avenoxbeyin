@@ -161,19 +161,20 @@ class ClaudeSurucu(Surucu):
         girdi = blok.get("input") if isinstance(blok.get("input"), dict) else {}
         ozet = girdi.get("file_path") or girdi.get("command") or girdi.get("pattern") or blok.get("name", "")
         ozet = str(ozet)
-        self._araclar[blok.get("id")] = (ad, ozet)
-        dosya = girdi.get("file_path")
+        dosya = girdi.get("file_path") or girdi.get("notebook_path")
+        # bitti olayı da yazılan dosyayı taşısın (sağ panel değişikliğe geçer); okuma araçları taşımaz.
+        self._araclar[blok.get("id")] = (ad, ozet, [dosya] if dosya and ad in ("yaz", "duzenle") else None)
         self.olay(olaylar.arac(blok.get("id"), ad, ozet, "basladi", girdi=girdi,
                                dosyalar=[dosya] if dosya else None))
 
     def _arac_bitti(self, blok: dict) -> None:
         kimlik = blok.get("tool_use_id")
-        ad, ozet = self._araclar.get(kimlik, ("diger", ""))
+        ad, ozet, dosyalar = self._araclar.get(kimlik, ("diger", "", None))
         cikti = blok.get("content")
         if isinstance(cikti, list):
             cikti = "".join(b.get("text", "") for b in cikti if isinstance(b, dict))
         self.olay(olaylar.arac(kimlik, ad, ozet, "hata" if blok.get("is_error") else "bitti",
-                               cikti=cikti if isinstance(cikti, str) else None))
+                               cikti=cikti if isinstance(cikti, str) else None, dosyalar=dosyalar))
 
     def _onay_istendi(self, kimlik: str, r: dict) -> None:
         girdi = r.get("input") if isinstance(r.get("input"), dict) else {}

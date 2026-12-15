@@ -362,6 +362,10 @@ class IsDeposu:
         }
         with self._kilit:
             isler = self._oku()
+            for var in isler:
+                # Yeniden deneme (UI zaman aşımı) çift kayıt açmasın: aynı ad + tür + klasör → mevcut iş.
+                if (var.get("ad"), var.get("tur"), var.get("klasor")) == (ad, tur, str(yol)):
+                    return dict(var, zaten=True)
             isler.append(is_)
             self._yaz(isler)
         yanit = dict(is_)
