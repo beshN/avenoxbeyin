@@ -3,13 +3,13 @@
    Tek vurgu: işçi şeritleri. Gerisi sakin. */
 
 :root {
-  --zemin: #f2f3f5;
-  --kenar: #e9ebef;
+  --zemin: #faf9f5;
+  --kenar: #f3f1ea;
   --yuzey: #ffffff;
-  --yuzey-2: #f7f8fa;
-  --yuzey-3: #eef0f3;
-  --cizgi: #dde0e6;
-  --cizgi-2: #e8eaee;
+  --yuzey-2: #f6f4ee;
+  --yuzey-3: #ece9e0;
+  --cizgi: #e2dfd4;
+  --cizgi-2: #ebe8de;
   --murekkep: #161a20;
   --murekkep-2: #4f5663;
   --murekkep-3: #858c99;
@@ -50,18 +50,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --zemin: #15171b;
-    --kenar: #111316;
-    --yuzey: #1c1f24;
-    --yuzey-2: #202328;
-    --yuzey-3: #272a30;
-    --cizgi: #2e3238;
-    --cizgi-2: #262a2f;
+    --zemin: #1f1e1c;
+    --kenar: #191816;
+    --yuzey: #262522;
+    --yuzey-2: #2a2926;
+    --yuzey-3: #32312d;
+    --cizgi: #3a3935;
+    --cizgi-2: #33322e;
     --murekkep: #e8eaee;
     --murekkep-2: #a8aeb9;
     --murekkep-3: #737a86;
     --birincil: #e8eaee;
-    --birincil-yazi: #15171b;
+    --birincil-yazi: #1f1e1c;
     --odak: #7fa2ff;
     --iyi: #5cc48b;
     --iyi-zemin: #1b2e23;
@@ -106,14 +106,57 @@ a { color: var(--odak); }
 :focus-visible { outline: 2px solid var(--odak); outline-offset: 1px; border-radius: var(--r-kucuk); }
 
 /* ---------- iskelet */
-.uygulama { display: grid; grid-template-columns: 212px 1fr; height: 100vh; }
-.kenar {
-  background: var(--kenar);
-  border-right: 1px solid var(--cizgi);
-  display: flex; flex-direction: column;
-  padding: 14px 10px 12px;
-  min-height: 0;
+.uygulama { display: flex; flex-direction: column; height: 100vh; --sag-genislik: 420px; }
+#ust-bar {
+  display: flex; align-items: center; gap: 12px; flex: none;
+  height: 44px; padding: 0 12px 0 16px;
+  background: var(--kenar); border-bottom: 1px solid var(--cizgi);
 }
+#ust-bar .marka { padding: 0; }
+#ust-bar .bosluk { flex: 1; }
+#is-secici { max-width: 260px; min-width: 140px; height: 28px; padding: 0 8px; }
+.govde { flex: 1; display: grid; grid-template-columns: 224px minmax(0, 1fr) auto var(--sag-genislik); min-height: 0; }
+.uygulama.sag-kapali .govde { grid-template-columns: 224px minmax(0, 1fr) 0 0; }
+.uygulama.sag-kapali #sag, .uygulama.sag-kapali #sag-ayirac { display: none; }
+#sol {
+  background: var(--kenar); border-right: 1px solid var(--cizgi);
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 12px 10px; min-height: 0; overflow-y: auto;
+}
+.sol-baslik { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 4px; font-size: 11px; letter-spacing: .06em; color: var(--murekkep-3); font-weight: 600; }
+.sol-yeni { padding: 0 4px; height: 20px; }
+.sol-isler { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.sol-is, .sol-yeni-is {
+  display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 6px;
+  color: var(--murekkep-2); text-decoration: none; min-width: 0;
+}
+.sol-is .etiket { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sol-is svg, .sol-yeni-is svg { width: 15px; height: 15px; flex: none; }
+.sol-is:hover, .sol-yeni-is:hover { background: var(--yuzey-3); color: var(--murekkep); }
+.sol-is[aria-current="true"] { background: var(--yuzey); color: var(--murekkep); box-shadow: var(--golge); }
+.sol-yeni-is { color: var(--murekkep-3); }
+.sol-bos { padding: 4px 8px; color: var(--murekkep-3); font-size: 12px; }
+#orta { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--zemin); }
+#sag-ayirac { width: 5px; margin: 0 -2px 0 -3px; cursor: col-resize; position: relative; z-index: 2; background: transparent; }
+#sag-ayirac:hover, #sag-ayirac:focus-visible { background: var(--cizgi); }
+#sag { border-left: 1px solid var(--cizgi); background: var(--yuzey); min-width: 0; min-height: 0; overflow: auto; }
+.kota-serit { display: flex; align-items: center; gap: 4px; }
+.kota-oge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; font-size: 12px; color: var(--murekkep-2); cursor: default; }
+.kota-oge:hover { background: var(--yuzey-3); }
+.kota-nokta { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--murekkep-3); flex: none; }
+.kota-nokta.claude { background: var(--claude); } .kota-nokta.codex { background: var(--codex); } .kota-nokta.agy { background: var(--agy); }
+.kota-bar { width: 34px; height: 4px; border-radius: 2px; background: var(--cizgi); overflow: hidden; }
+.kota-bar i { display: block; height: 100%; border-radius: 2px; background: var(--murekkep-3); }
+.kota-yuzde { min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.kota-oge.iyi .kota-bar i { background: var(--iyi); } .kota-oge.iyi .kota-yuzde { color: var(--iyi); }
+.kota-oge.orta .kota-bar i { background: #d9a21b; } .kota-oge.orta .kota-yuzde { color: var(--uyari); }
+.kota-oge.kotu .kota-bar i { background: var(--hata); } .kota-oge.kotu .kota-yuzde { color: var(--hata); }
+.kota-oge.bilinmiyor .kota-yuzde { color: var(--murekkep-3); }
+.oturum-liste { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 2px; }
+.oturum-satir { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--murekkep); font: inherit; text-align: left; cursor: pointer; }
+button.oturum-satir:hover { background: var(--yuzey-3); }
+.oturum-satir svg { width: 15px; height: 15px; color: var(--murekkep-3); flex: none; }
+.form-yigin { display: grid; gap: 12px; }
 .marka { display: flex; align-items: center; gap: 9px; padding: 2px 8px 16px; }
 .marka-isaret { display: grid; grid-template-rows: repeat(3, 4px); gap: 2px; width: 18px; }
 .marka-isaret i { display: block; border-radius: 2px; }
@@ -571,8 +614,9 @@ kbd { font-family: var(--yazi); font-size: 11px; padding: 1px 6px; border-radius
   .isci-izgara, .istemci-izgara, .aciklama-serit { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
-  .uygulama { grid-template-columns: 56px 1fr; }
-  .marka-ad, .marka-surum, .gezinme .etiket, .gezinme .kisa, .kenar-isci span:not(.nokta), .deneme-rozet { display: none; }
+  .govde, .uygulama.sag-kapali .govde { grid-template-columns: 56px minmax(0, 1fr) 0 0; }
+  #sag, #sag-ayirac { display: none; }
+  .kota-ad, .kota-bar, .sol-baslik, .sol-is .etiket, .sol-yeni-is, .sol-bos, .gezinme .etiket, .gezinme .kisa, .kenar-isci span:not(.nokta), .deneme-rozet { display: none; }
   .bolunmus, .bolunmus.genis-liste { grid-template-columns: 1fr; }
   .form-satir, .form-satir.uc, .ayar-satir { grid-template-columns: 1fr; }
 }

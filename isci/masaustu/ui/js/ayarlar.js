@@ -73,7 +73,7 @@ function kisayolKarti() {
   return h("section.kart", { style: "margin-top:16px" },
     h("div.kart-baslik", h("h2", "Klavye kısayolları")),
     h("div.kisayol-tablo",
-      k("1"), "Pano", k("2"), "Ajanlar", k("3"), "İşler", k("4"), "Yeni iş", k("5"), "Entegrasyon", k("6"), "Ayarlar",
+      k("1"), "Sohbetler", k("2"), "Dosyalar", k("3"), "İşler (arka plan)", k("4"), "Ajanlar", k("5"), "Entegrasyon", k("6"), "Ayarlar",
       k("K"), "Ajan çalıştır paleti", k("Enter"), "Formu gönder (görev alanındayken)", h("kbd", "Esc"), "Pencereyi kapat"));
 }
 

@@ -3,21 +3,25 @@ import { h, bosalt, ikon, tost, hataTost, pencereAc, pencereAcikMi, ISCILER, ISC
   kipRozet, isciCip, ajanBasHarf, kisayolMetni, MAC } from "./js/temel.js";
 import { ortam } from "./js/api.js";
 import { S, yukle, abone, calisanlar, ajanIscisi, kuruluMu } from "./js/durum.js";
-import pano from "./js/pano.js";
 import ajanlar from "./js/ajanlar.js";
 import isler from "./js/isler.js";
 import yeni from "./js/yeni.js";
 import entegrasyon from "./js/entegrasyon.js";
 import ayarlar from "./js/ayarlar.js";
+import { kabukKur, kabukAbone, studyoEkranlari } from "./js/studyo/kabuk.js";
 
-const EKRANLAR = [pano, ajanlar, isler, yeni, entegrasyon, ayarlar];
+const [sohbet, dosyalar, yeniIs] = studyoEkranlari;
+isler.menu = "İşler (arka plan)";
+ayarlar.menu = "Modeller / Ayarlar";
+// İlk altısı sol menüde sırayla Ctrl/⌘+1..6 kısayoludur; sonrakiler menüde yok, yalnız adresle açılır.
+const EKRANLAR = [sohbet, dosyalar, isler, ajanlar, entegrasyon, ayarlar, yeni, yeniIs];
 let etkin = null;
 
 async function basla() {
   if (!window.__TAURI__) {
     await import("./mock.js");
   }
-  gezinmeCiz();
+  kabukKur(document.getElementById("uygulama"), { ekranlar: EKRANLAR });
   kisayollar();
   let o;
   try {
@@ -34,6 +38,7 @@ async function basla() {
 function baslatUygulama() {
   Promise.allSettled([yukle("kontrol"), yukle("ayar"), yukle("ajanlar"), yukle("isler"), yukle("kullanim", { sessiz: true })]);
   abone(() => kenarAltCiz());
+  kabukAbone(() => { menuIsaretle(); kenarAltCiz(); });
   kenarAltCiz();
   window.addEventListener("hashchange", yonlendir);
   yonlendir();
@@ -68,23 +73,19 @@ function kurulumEkrani(o) {
 }
 
 // ---- gezinme
-function gezinmeCiz() {
-  const ul = document.getElementById("gezinme");
-  EKRANLAR.forEach((e, i) => {
-    ul.append(h("li", h("a", { href: "#" + e.ad, dataset: { ekran: e.ad } },
-      ikon(e.ikon), h("span.etiket", e.baslik), h("span.sayac", { hidden: true }), h("span.kisa", kisayolMetni(i + 1)))));
+function menuIsaretle(ekran = etkin) {
+  document.querySelectorAll("#sol a[data-ekran]").forEach((a) => {
+    if (ekran && a.dataset.ekran === ekran.ad) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
   });
 }
 
 function yonlendir() {
   const ham = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   const [ad, ...kalan] = ham.split("/");
-  const ekran = EKRANLAR.find((e) => e.ad === ad) || pano;
+  const ekran = EKRANLAR.find((e) => e.ad === ad) || sohbet;
   const parametre = kalan.join("/");
-  document.querySelectorAll("#gezinme a").forEach((a) => {
-    if (a.dataset.ekran === ekran.ad) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
-  });
+  menuIsaretle(ekran);
   if (etkin === ekran && ekran.parametre) { ekran.parametre(parametre); return; }
   etkin?.birak?.();
   etkin = ekran;

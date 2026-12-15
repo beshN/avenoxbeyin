@@ -302,6 +302,195 @@ async function invoke(komut, veri = {}) {
   throw new Error("bilinmeyen komut: " + komut);
 }
 
+
+// ---------------------------------------------------------------------------
+// Stüdyo servisi (Task 10 yöntemleri) — bellekte sahte uygulama. js/servis.js aynı satır-JSON
+// çerçevesiyle konuşur: gonder(satir) istek alır, dinle(fn) yanıt ve olay satırlarını alır.
+// ---------------------------------------------------------------------------
+const sahteServis = (() => {
+  let alici = null;
+  const yaz = (nesne) => setTimeout(() => alici?.(JSON.stringify(nesne)), 0);
+  const olay = (ad, veri) => yaz({ olay: ad, veri });
+  class Hata extends Error { constructor(kod, mesaj) { super(mesaj); this.kod = kod; } }
+  const rastgele = () => Math.random().toString(16).slice(2, 10).padEnd(8, "0");
+  const simdiSn = () => Math.floor(Date.now() / 1000);
+
+  const isler = [
+    { kimlik: "is-1a2b3c4d", ad: "Kanal İşleri 🎬", tur: "uretim", klasor: "/Users/ornek/Kanal İşleri", varsayilan_model: "claude",
+      izinli_modeller: ["claude", "codex", "agy"], test_komutu: "", izinli_komutlar: [], codex_ag: false, beyin: null, olusturma: iso(T0 - 86400 * 9) },
+    { kimlik: "is-5e6f7a8b", ad: "Fatura API", tur: "kod", klasor: "/Users/ornek/kod/fatura-api", varsayilan_model: "codex",
+      izinli_modeller: ["claude", "codex"], test_komutu: "npm test", izinli_komutlar: ["npm test"], codex_ag: false,
+      beyin: { kasa: "/Users/ornek/Beyin", proje: "fatura-api" }, olusturma: iso(T0 - 86400 * 3) },
+  ];
+  const oturumlar = new Map();
+  const degisiklikler = new Map();
+  let kota = {
+    claude: { bes_saat: { kullanilan: 32, sifirlanma: simdiSn() + 3 * 3600 }, haftalik: { kullanilan: 41, sifirlanma: simdiSn() + 4 * 86400 } },
+    codex: { bes_saat: { kullanilan: 55, sifirlanma: simdiSn() + 2 * 3600 }, haftalik: null },
+    agy: null,
+  };
+
+  const isAl = (k) => isler.find((i) => i.kimlik === k) || (() => { throw new Hata("is_yok", "İş bulunamadı."); })();
+  const oturumAl = (k) => oturumlar.get(k) || (() => { throw new Hata("oturum_yok", "Oturum bulunamadı."); })();
+  const meta = (o) => ({ kimlik: o.kimlik, is: o.is, model: o.model, mod: o.mod, baslik: o.baslik, olusturma: o.olusturma, durum: o.durum, model_oturumu: o.model_oturumu });
+
+  const yayin = (o, ev) => {
+    o.olaylar.push({ zaman: iso(simdiSn()), ...ev });
+    olay("oturum.olay", { oturum: o.kimlik, olay: ev });
+  };
+  const sirala = (o, adimlar) => {
+    let t = 0;
+    o.zamanlayicilar = adimlar.map(([gecikme, fn]) => setTimeout(fn, (t += gecikme)));
+  };
+
+  function turBaslat(o, metin) {
+    o.turde = true;
+    o.durum = "calisiyor";
+    o.baslik = o.baslik || metin.slice(0, 48);
+    o.olaylar.push({ zaman: iso(simdiSn()), tur: "kullanici", metin });
+    const yazan = /yaz|oluştur|kaydet|dosya/i.test(metin);
+    const gerekenOnay = yazan && o.mod === "onayli";
+    const kimlik = "a" + rastgele();
+    const arac = (durum) => ({ tur: "arac", kimlik, ad: "yaz", ozet: "merhaba.txt dosyası oluşturuluyor", durum, dosyalar: ["merhaba.txt"] });
+    const bitir = (yanit) => {
+      yayin(o, { tur: "metin", metin: yanit, asama: "yanit" });
+      o.turde = false;
+      o.durum = "bitti";
+      yayin(o, { tur: "tur_bitti", durum: "tamam", kullanim: { girdi: 1840, cikti: 212 } });
+      const k = kota[o.model];
+      if (k?.bes_saat) {
+        k.bes_saat = { ...k.bes_saat, kullanilan: Math.min(100, k.bes_saat.kullanilan + 1) };
+        olay("kota.guncellendi", { tur: "kota", model: o.model, bes_saat: k.bes_saat, haftalik: k.haftalik });
+      }
+      const sonraki = o.kuyruk.shift();
+      if (sonraki) turBaslat(o, sonraki);
+    };
+    o.bitir = bitir;
+    const adimlar = [
+      [120, () => yayin(o, { tur: "metin_parca", metin: "Merhaba, " })],
+      [120, () => yayin(o, { tur: "metin_parca", metin: "isteğini " })],
+      [120, () => yayin(o, { tur: "metin_parca", metin: "inceliyorum. " })],
+    ];
+    if (!yazan) {
+      adimlar.push([150, () => yayin(o, { tur: "arac", kimlik, ad: "oku", ozet: "README.md okunuyor", durum: "bitti", dosyalar: ["README.md"] })]);
+      adimlar.push([200, () => bitir("Merhaba, isteğini inceliyorum. Yazıp kaydetmemi istersen söyle.")]);
+    } else if (o.mod === "plan") {
+      adimlar.push([200, () => bitir("Plan: merhaba.txt dosyasını oluşturacağım; onayınla uygularım.")]);
+    } else {
+      adimlar.push([150, () => yayin(o, arac("basladi"))]);
+      if (gerekenOnay) {
+        adimlar.push([150, () => {
+          o.bekleyenOnay = { kimlik: "o" + rastgele(), cevap: null, arac: arac("bitti") };
+          yayin(o, { tur: "onay_iste", kimlik: o.bekleyenOnay.kimlik, ad: "yaz", ozet: "merhaba.txt oluşturulsun mu?",
+            ayrinti: "merhaba.txt\n+ Merhaba dünya", secenekler: ["izin", "oturum_boyu", "red"] });
+        }]);
+      } else {
+        adimlar.push([200, () => { dosyaYaz(o); yayin(o, arac("bitti")); }]);
+        adimlar.push([150, () => bitir("merhaba.txt oluşturuldu.")]);
+      }
+    }
+    sirala(o, adimlar);
+  }
+
+  function dosyaYaz(o) {
+    const liste = degisiklikler.get(o.kimlik) || [];
+    if (!liste.some((d) => d.yol === "merhaba.txt")) {
+      liste.push({ yol: "merhaba.txt", tur: "yeni", fark: "--- /dev/null\n+++ b/merhaba.txt\n@@ -0,0 +1 @@\n+Merhaba dünya\n" });
+    }
+    degisiklikler.set(o.kimlik, liste);
+  }
+
+  const yontemler = {
+    "servis.ping": () => ({ tamam: true }),
+    "ortam.oku": () => ({
+      modeller: {
+        claude: { kurulu: true, surum: "2.1.346", giris: true },
+        codex: { kurulu: true, surum: "0.177.4", giris: true },
+        agy: { kurulu: true, surum: "1.5.30", giris: null },
+      },
+      kasa: "/Users/ornek/Beyin", surum: "0.0.0-deneme",
+    }),
+    "is.liste": () => isler.map((i) => ({ ...i })),
+    "is.olustur": (p) => {
+      const ad = (p.ad || "").trim();
+      if (!ad || ad.length > 80) throw new Hata("ad_gecersiz", "İş adı 1–80 karakter olmalı.");
+      if (!["kod", "uretim"].includes(p.tur)) throw new Hata("tur_gecersiz", "Geçersiz iş türü.");
+      const is = { kimlik: "is-" + rastgele(), ad, tur: p.tur, klasor: p.klasor || "/Users/ornek/İşler/" + ad,
+        varsayilan_model: p.varsayilan_model || "claude", izinli_modeller: p.izinli_modeller || ["claude", "codex", "agy"],
+        test_komutu: p.test_komutu || "", izinli_komutlar: p.izinli_komutlar || [], codex_ag: !!p.codex_ag, beyin: null, olusturma: iso(simdiSn()) };
+      isler.push(is);
+      return p.tur === "kod" ? { ...is, uyari: "git_yok" } : { ...is };
+    },
+    "is.guncelle": ({ kimlik, ...alan }) => Object.assign(isAl(kimlik), alan),
+    "is.kaldir": ({ kimlik }) => { isler.splice(isler.indexOf(isAl(kimlik)), 1); return null; },
+    "oturum.liste": ({ is }) => [...oturumlar.values()].filter((o) => o.is === is).map(meta),
+    "oturum.ac": ({ is, model, mod = "onayli", oturum }) => {
+      isAl(is);
+      if (oturum) { const o = oturumAl(oturum); o.durum = o.durum === "yarida" ? "bos" : o.durum; return meta(o); }
+      const o = { kimlik: "o-" + rastgele(), is, model, mod, baslik: "", olusturma: iso(simdiSn()), durum: "bos", model_oturumu: "mu-" + rastgele(),
+        olaylar: [], kuyruk: [], turde: false, zamanlayicilar: [], bekleyenOnay: null };
+      oturumlar.set(o.kimlik, o);
+      return meta(o);
+    },
+    "oturum.gonder": ({ oturum, metin }) => {
+      const o = oturumAl(oturum);
+      if (o.turde) { o.kuyruk.push(metin); return { durum: "sirada" }; }
+      turBaslat(o, metin);
+      return { durum: "gonderildi" };
+    },
+    "oturum.durdur": ({ oturum }) => {
+      const o = oturumAl(oturum);
+      if (!o.turde) return null;
+      o.zamanlayicilar.forEach(clearTimeout);
+      o.turde = false; o.durum = "bitti"; o.bekleyenOnay = null; o.kuyruk = [];
+      yayin(o, { tur: "tur_bitti", durum: "durduruldu" });
+      return null;
+    },
+    "oturum.mod": ({ oturum, mod }) => { oturumAl(oturum).mod = mod; return { mod }; },
+    "oturum.model": ({ oturum, model }) => { oturumAl(oturum).model = model; return { model }; },
+    "oturum.olaylar": ({ oturum }) => oturumAl(oturum).olaylar.filter((e) => e.tur !== "metin_parca"),
+    "oturum.kapat": ({ oturum }) => { const o = oturumAl(oturum); o.zamanlayicilar.forEach(clearTimeout); oturumlar.delete(oturum); return null; },
+    "onay.ver": ({ oturum, onay, karar }) => {
+      const o = oturumAl(oturum);
+      const b = o.bekleyenOnay;
+      if (!b || b.kimlik !== onay || b.cevap) return { durum: "zaten_cevaplandi" };
+      b.cevap = karar;
+      if (karar === "red") { setTimeout(() => o.bitir("Anlaşıldı, dosyayı oluşturmadım."), 150); }
+      else setTimeout(() => { dosyaYaz(o); yayin(o, b.arac); setTimeout(() => o.bitir("merhaba.txt oluşturuldu."), 150); }, 150);
+      return { durum: "gonderildi" };
+    },
+    "degisiklik.liste": ({ oturum }) => (degisiklikler.get(oturum) || []).map((d) => ({ ...d })),
+    "degisiklik.geri_al": ({ oturum, yol }) => {
+      degisiklikler.set(oturum, (degisiklikler.get(oturum) || []).filter((d) => d.yol !== yol));
+      return { tamam: true };
+    },
+    "dosya.liste": ({ is }) => {
+      const i = isAl(is);
+      return i.tur === "uretim"
+        ? [{ ad: "referanslar", yol: "referanslar", klasor: true, boyut: 0, degisme: T0 }, { ad: "ciktilar", yol: "ciktilar", klasor: true, boyut: 0, degisme: T0 },
+          { ad: "notlar", yol: "notlar", klasor: true, boyut: 0, degisme: T0 }]
+        : [{ ad: "src", yol: "src", klasor: true, boyut: 0, degisme: T0 }, { ad: "README.md", yol: "README.md", klasor: false, boyut: 812, degisme: T0 }];
+    },
+    "dosya.oku": ({ yol }) => (/\.md$/.test(yol) ? { tur: "markdown", icerik: "# Başlık\n\nÖrnek içerik." } : { tur: "metin", icerik: "Merhaba dünya\n" }),
+    "cikti.kaydet": ({ yol }) => ({ hedef: "ciktilar/" + yol.split("/").pop() }),
+    "kota.oku": () => JSON.parse(JSON.stringify(kota)),
+  };
+
+  return {
+    dinle(fn) { alici = fn; setTimeout(() => olay("servis.hazir", { surum: "0.0.0-deneme", python: "3.12.0" }), 30); },
+    gonder(satir) {
+      const m = JSON.parse(satir);
+      const f = yontemler[m.yontem];
+      setTimeout(() => {
+        if (!f) { yaz({ id: m.id, hata: { kod: "bilinmeyen_yontem", mesaj: "Bilinmeyen yöntem: " + m.yontem } }); return; }
+        try { yaz({ id: m.id, sonuc: f(m.params || {}) ?? null }); }
+        catch (e) { yaz({ id: m.id, hata: { kod: e.kod || "ic_hata", mesaj: e.message } }); }
+      }, 30 + Math.random() * 60);
+    },
+  };
+})();
+window.sahteServis = sahteServis;
+
 VERI.ajan_calistir = { arka: true, tur: 1 };
 
 window.__ISCI_DENEME__ = true;
