@@ -12,6 +12,11 @@ const DURUM = {
   alindi: ["Ana akışa alındı", "iyi"], reddedildi: ["Reddedildi", "cerceve"], durduruldu: ["Durduruldu", "cerceve"],
   hata: ["Hata", "hata"], yarida: ["Yarıda kaldı", "cerceve"],
 };
+// Kanıta dayalı doğrulama (ek_dogrulama): alt ajanın "bitti" iddiası Stüdyo'nun koşturduğu kapıdan geçer.
+const DOGRULAMA = {
+  dogrulaniyor: ["Doğrulanıyor", "uyari"], dogrulandi: ["Doğrulandı", "iyi"], dogrulanmadi: ["Doğrulanmadı", "hata"],
+  yok: ["Doğrulama yok", "cerceve"],
+};
 const KESIN = new Set(["tamam", "alindi", "reddedildi", "durduruldu", "hata", "yarida"]);
 const AKIS_SINIRI = 60;
 
@@ -22,7 +27,8 @@ const epoch = () => Date.now() / 1000;
 // ---------------------------------------------------------------------------------------------------------
 function altAjanKarti(ilk, baglam) {
   const s = { kimlik: ilk.kimlik, model: ilk.model, gorev: "", ajan: null, mod: null, salt_okur: false, oturum: null,
-    baslangic: null, sure: null, adim: null, sonuc: null, degisiklik: null, neden: null, hata: null, uyari: null, durum: "calisiyor" };
+    baslangic: null, sure: null, adim: null, sonuc: null, degisiklik: null, neden: null, hata: null, uyari: null, durum: "calisiyor",
+    dogrulama: null };
   let acik = true;       // çalışırken ve karar beklerken açık; bitince kapanır (kullanıcı elle değiştirdiyse dokunulmaz)
   let elleDegisti = false;
   let sayac = null;
@@ -36,8 +42,13 @@ function altAjanKarti(ilk, baglam) {
   const ozetYeri = h("span.aa-ozet");
   const durumYeri = h("span.rozet.aa-durum");
   const sureYeri = h("span.aa-sure");
+  const dogrulamaRozet = h("span.rozet.aa-dogrulama-rozet", { hidden: true });
   const ust = h("button.aa-ust", { type: "button", "aria-expanded": "true", on: { click: () => { elleDegisti = true; ac(!acik); } } },
-    ok, h("span.aa-etiket", "Alt ajan"), modelYeri, ozetYeri, durumYeri, sureYeri);
+    ok, h("span.aa-etiket", "Alt ajan"), modelYeri, ozetYeri, dogrulamaRozet, durumYeri, sureYeri);
+  const dogrulamaOzet = h("span.aa-ipucu");
+  const dogrulamaGovde = h("div.aa-dogrulama-govde");
+  const dogrulamaBlok = h("div.aa-blok.aa-dogrulama", { hidden: true },
+    h("div.aa-etiket-satir", h("span", "Doğrulama"), dogrulamaOzet), dogrulamaGovde);
   const gorevYeri = h("div.aa-gorev");
   const bilgiYeri = h("div.aa-bilgi");
   const adimYeri = h("div.aa-adim");
@@ -61,7 +72,7 @@ function altAjanKarti(ilk, baglam) {
   const karariYeri = h("div.aa-karar", { hidden: true }, h("div.aa-karar-not", "Sonuç, siz onaylayana kadar ana modele verilmez."),
     h("div.aa-karar-satir", alDugme, nedenGirdi, redDugme));
   const eylemYeri = h("div.aa-eylem", { hidden: true }, durdurDugme);
-  const govde = h("div.aa-govde", gorevYeri, bilgiYeri, adimYeri, akis, uyariYeri, sonucBlok, degisiklikBlok, karariYeri, eylemYeri);
+  const govde = h("div.aa-govde", gorevYeri, bilgiYeri, adimYeri, akis, uyariYeri, dogrulamaBlok, sonucBlok, degisiklikBlok, karariYeri, eylemYeri);
   kok.append(ust, govde);
 
   async function karar(k) {
@@ -82,6 +93,7 @@ function altAjanKarti(ilk, baglam) {
       if (o[a] != null && o[a] !== "") s[a] = o[a];
     }
     if (o.salt_okur != null) s.salt_okur = !!o.salt_okur;
+    if (o.dogrulama && typeof o.dogrulama === "object") s.dogrulama = o.dogrulama;
     switch (o.durum) {
       case "basladi": case "adim":
         if (KESIN.has(s.durum) || s.durum === "onay") break;
@@ -155,6 +167,7 @@ function altAjanKarti(ilk, baglam) {
         sonucGovde.ham = s.sonuc;
       }
     }
+    dogrulamaCiz();
     degisiklikBlok.hidden = !s.degisiklik;
     degisiklikGovde.textContent = s.degisiklik || "";
 
@@ -171,6 +184,41 @@ function altAjanKarti(ilk, baglam) {
     } else if (sayac) { clearInterval(sayac); sayac = null; }
     if (kesin || s.durum === "onay") { altBirak?.(); altBirak = null; akis.querySelectorAll(".ak-model:not(.ara)").forEach((e) => { e.hidden = true; }); }
     sureCiz();
+  }
+
+  // ---- doğrulama rozeti ve kanıt (komut, çıkış kodu, süre; çıktı sonu açılır-kapanır, düz metin)
+  let dogrulamaImza = null;
+  function dogrulamaCiz() {
+    const d = s.dogrulama;
+    // Alt ajan durdurulduysa/hata verdiyse yarım kalan "doğrulanıyor" gösterilmez.
+    const gorunur = !!d && DOGRULAMA[d.durum] && !(d.durum === "dogrulaniyor" && s.durum !== "calisiyor");
+    dogrulamaRozet.hidden = !gorunur;
+    dogrulamaBlok.hidden = !gorunur;
+    kok.dataset.dogrulama = gorunur ? d.durum : "";
+    if (!gorunur) return;
+    const [ad, sinif] = DOGRULAMA[d.durum];
+    const deneme = d.deneme ? ` · düzeltme ${d.deneme}` : "";
+    dogrulamaRozet.className = `rozet aa-dogrulama-rozet ${sinif}`;
+    dogrulamaRozet.replaceChildren(...(d.durum === "dogrulaniyor" ? [h("span.aa-nokta"), ad + deneme] : [ad + deneme]));
+    dogrulamaRozet.title = d.ozet || ad;
+    dogrulamaOzet.textContent = d.durum === "dogrulaniyor"
+      ? (d.duzeltme ? "kapı geçmedi; kanıt alt ajana geri gönderildi, düzeltiyor" : "kontroller koşuyor: " + (d.komutlar || []).join(", "))
+      : (d.ozet || "");
+    const imza = JSON.stringify([d.durum, d.deneme, d.kontroller, d.neden]);
+    if (imza === dogrulamaImza) return;
+    dogrulamaImza = imza;
+    const satirlar = (d.kontroller || []).map((k) => {
+      const sonuc = k.zaman_asimi ? "zaman aşımı" : `çıkış ${k.cikis}`;
+      const ozet = h("summary.aa-kanit-ozet",
+        h(`span.rozet.${k.gecti ? "iyi" : "hata"}`, k.gecti ? "geçti" : "kaldı"),
+        h("code.aa-kanit-komut", k.komut || ""), h("span.aa-kanit-cikis", sonuc),
+        k.sure != null ? h("span.aa-kanit-sure", sureMetni(k.sure)) : null);
+      return h("details.aa-kanit", { dataset: { gecti: String(!!k.gecti) } }, ozet,
+        h("pre.aa-kanit-cikti", k.cikti || "(çıktı yok)"));
+    });
+    dogrulamaGovde.replaceChildren(...satirlar,
+      ...(d.neden && d.durum !== "dogrulaniyor" && !satirlar.length ? [h("div.aa-ipucu", d.neden)] : []));
+    dogrulamaGovde.hidden = !dogrulamaGovde.childElementCount;
   }
 
   // ---- alt oturumun akışı (araç satırları, onay kartları); ilk açılışta geçmiş + canlı dinleme

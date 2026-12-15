@@ -91,3 +91,22 @@
   .aa-nokta { animation: none !important; }
   .aa-ok { transition: none; }
 }
+
+/* ---------- kanıta dayalı doğrulama (ek_dogrulama): başlıkta rozet, gövdede açılır kanıt */
+.aa-dogrulama-rozet { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+.aa-dogrulama-rozet[hidden] { display: none; }
+.aa-dogrulama-govde { display: grid; gap: 4px; }
+.aa-dogrulama-govde[hidden] { display: none; }
+.aa-kanit { border-radius: var(--r-kucuk, 6px); box-shadow: inset 0 0 0 1px var(--cizgi-2); background: var(--yuzey-2); }
+.aa-kanit[data-gecti="false"] { box-shadow: inset 0 0 0 1px var(--hata); }
+.aa-kanit-ozet { display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; list-style: none; font-size: 12.5px; }
+.aa-kanit-ozet::-webkit-details-marker { display: none; }
+.aa-kanit-ozet::before { content: "▸"; display: inline-block; color: var(--murekkep-3); transition: transform .15s ease; }
+.aa-kanit[open] > .aa-kanit-ozet::before { transform: rotate(90deg); }
+.aa-kanit-komut { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.aa-kanit-cikis, .aa-kanit-sure { flex: none; font-family: var(--mono); font-size: 11.5px; color: var(--murekkep-3); font-variant-numeric: tabular-nums; }
+.aa-kanit-cikti {
+  margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; border-top: 1px solid var(--cizgi-2);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--murekkep-2);
+}
+.ak-altajan[data-dogrulama="dogrulanmadi"] .aa-dogrulama .aa-etiket-satir > span:first-child { color: var(--hata); }

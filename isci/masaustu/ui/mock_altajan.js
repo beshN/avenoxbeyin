@@ -1,7 +1,8 @@
 // Alt ajan için sahte servis uzantısı: "@model görev" kısayolu, altajan.* yöntemleri, alt oturum akışı.
 // Gerçek servisin davranışını taklit eder: sonuç Onaylı/Plan'da kullanıcı "al" diyene kadar ana modele verilmez.
 // Deneme ipuçları (görev metninde): "(elle)" alt ajan kendiliğinden bitmez (olayı __test.olay ile verin),
-// "(onay)" alt ajan bir komut için onay ister, "(yazan)" değişiklik özeti üretir.
+// "(onay)" alt ajan bir komut için onay ister, "(yazan)" değişiklik özeti üretir. Doğrulama kapısı (ek_dogrulama):
+// "(dogrula)" kapı geçer, "(dogrulanmaz)" kapı iki düzeltme turundan sonra da geçmez; diğerleri "doğrulama yok".
 // Gerçek servise bağlı testlerde (gercek_servis.mjs) sahteServis bir taşıyıcıdır, `ekle` yoktur: uzantı kurulmaz.
 const S = window.sahteServis;
 if (typeof S?.ekle === "function") kur(S);
@@ -92,14 +93,51 @@ function baslat(ana, modelAd, gorev, ajanAd) {
   return k;
 }
 
+// Sahte doğrulama kapısı: gerçek servis gibi "adim" olaylarında "dogrulaniyor", bitti olayında son kanıt.
+const KAPI = "npm test";
+const kanit = (gecti, i) => ({ komut: KAPI, tur: "test", cikis: gecti ? 0 : 1, gecti, sure: 1.4 + i, zaman_asimi: false, iptal: false,
+  cikti: gecti ? "> proje@1.0.0 test\n> node --test\n\n# tests 12\n# pass 12\n# fail 0"
+    : `> proje@1.0.0 test\n> node --test\n\nnot ok 3 - toplam() negatif sayıda\n  AssertionError: 4 !== -4\n<img src=x onerror=alert(1)>\n# tests 12\n# pass 11\n# fail 1`,
+});
+function dogrulamaSonu(k) {
+  if (/\(dogrula\)/.test(k.gorev)) {
+    return { durum: "dogrulandi", deneme: 0, kontroller: [kanit(true, 0)], ozet: `doğrulandı: ${KAPI} çıkış 0` };
+  }
+  if (/\(dogrulanmaz\)/.test(k.gorev)) {
+    return { durum: "dogrulanmadi", deneme: 2, kontroller: [kanit(false, 2)], ozet: `doğrulanmadı: ${KAPI} çıkış 1` };
+  }
+  return { durum: "yok", deneme: 0, kontroller: [], neden: "çalıştırılabilir kontrol bulunamadı", ozet: "doğrulama yok (çalıştırılabilir kontrol bulunamadı)" };
+}
 function biti(k, sonuc) {
+  if (/\(dogrula(nmaz)?\)/.test(k.gorev) && !k.dogrulandi) {
+    // Kapı koşuyor; geçmezse kanıt aynı alt ajana döner (2 düzeltme turu), sonra son kanıtla teslim edilir.
+    k.dogrulandi = true;
+    const basarisiz = /\(dogrulanmaz\)/.test(k.gorev);
+    const adimlar = [[0, 0]];
+    if (basarisiz) adimlar.push([1, 1], [2, 2]);
+    let t = 0;
+    for (const [deneme, i] of adimlar) {
+      k.zamanlayicilar.push(setTimeout(() => ajanOlay(k, "adim", { oturum: k.alt, adim: "Doğrulanıyor: " + KAPI,
+        dogrulama: { durum: "dogrulaniyor", deneme, kontroller: [], komutlar: [KAPI], duzeltme: deneme > 0, ozet: "doğrulanıyor" } }, false), t));
+      t += 400;
+      if (basarisiz && i < 2) {
+        k.zamanlayicilar.push(setTimeout(() => ajanOlay(k, "adim", { oturum: k.alt,
+          adim: `Doğrulama geçmedi; alt ajandan düzeltme isteniyor (${deneme + 1}/2)`,
+          dogrulama: { durum: "dogrulaniyor", deneme: deneme + 1, kontroller: [], komutlar: [KAPI], duzeltme: true, ozet: "doğrulanıyor" } }, false), t));
+        t += 400;
+      }
+    }
+    k.zamanlayicilar.push(setTimeout(() => biti(k, sonuc), t));
+    return;
+  }
   const otonom = k.mod === "otonom";
   const degisiklik = /\(yazan\)/.test(k.gorev) ? " README.md | 4 ++--\n yeni.txt   | 1 +\n 2 files changed, 3 insertions(+), 2 deletions(-)" : null;
   const sure = Math.round((simdi() - k.baslangic) * 10) / 10;
   k.sonuc = sonuc; k.degisiklik = degisiklik;
   k.son = otonom ? "alindi" : "onay_bekliyor";
-  ajanOlay(k, "bitti", { sonuc, degisiklik, sure, onay_gerekli: !otonom, oturum: k.alt });
-  if (otonom) ajanOlay(k, "alindi", { sonuc, degisiklik, oturum: k.alt });
+  k.dogrulama = dogrulamaSonu(k);
+  ajanOlay(k, "bitti", { sonuc, degisiklik, sure, onay_gerekli: !otonom, oturum: k.alt, dogrulama: k.dogrulama });
+  if (otonom) ajanOlay(k, "alindi", { sonuc, degisiklik, oturum: k.alt, dogrulama: k.dogrulama });
 }
 
 // Test köprüsü: "(elle)" başlatılan alt ajanı verilen sonuçla bitirir (sunucudaki tamamlanma yolunun aynısı).
