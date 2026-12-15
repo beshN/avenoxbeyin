@@ -91,12 +91,15 @@ def hata(mesaj, hata_turu) -> dict:
 
 def alt_ajan(kimlik, durum, model, gorev, *, ajan=None, oturum=None, adim=None, baslangic=None,
              sure=None, sonuc=None, neden=None, mod=None, salt_okur=False, onay_gerekli=False,
-             degisiklik=None) -> dict:
+             degisiklik=None, dogrulama=None) -> dict:
     _secim(durum, ALT_AJAN_DURUMLARI, "durum")
-    return {"tur": "alt_ajan", "kimlik": kimlik, "durum": durum, "model": model, "gorev": gorev,
+    olay = {"tur": "alt_ajan", "kimlik": kimlik, "durum": durum, "model": model, "gorev": gorev,
             "ajan": ajan, "oturum": oturum, "adim": adim, "baslangic": baslangic, "sure": sure,
             "sonuc": sonuc, "neden": neden, "mod": mod, "salt_okur": bool(salt_okur),
             "onay_gerekli": bool(onay_gerekli), "degisiklik": degisiklik}
+    if dogrulama is not None:  # ek_dogrulama kanıtı (durum, ozet, kontroller)
+        olay["dogrulama"] = dogrulama
+    return olay
 
 
 def bellek_oneri(kimlik, durum, oneri_tur, metin, neden="", *, kaynak=None, geri_al=None) -> dict:
