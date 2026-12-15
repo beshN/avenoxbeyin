@@ -132,7 +132,7 @@
 
 .yan-alt { flex: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cizgi); display: grid; gap: 8px; }
 #sol .gezinme { gap: 1px; }
-#sol .yan-genel { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 8px; color: var(--murekkep-2); font-size: 13px; }
+#sol .yan-genel { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 8px; color: var(--murekkep-2); font-size: 13px; text-decoration: none; }
 #sol .yan-genel svg { width: 16px; height: 16px; }
 #sol .yan-genel:hover { background: var(--hover); color: var(--murekkep); }
 #sol .yan-genel[aria-current="page"] { background: var(--secili); color: var(--murekkep); box-shadow: none; font-weight: 550; }
