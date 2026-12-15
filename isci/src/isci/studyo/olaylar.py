@@ -13,6 +13,7 @@ BELLEK_DURUMLARI = ("bekliyor", "eklendi", "yazildi", "reddedildi", "engellendi"
 BELLEK_TURLERI = ("karar", "kural", "bilgi")
 YEDEK_DURUMLARI = ("bekliyor", "kabul", "bekle")
 OZET_DURUMLARI = ("hazirlaniyor", "hazir", "kaydedildi", "hata")
+YARIS_DURUMLARI = ("calisiyor", "secim", "uygulaniyor", "secildi", "atildi")
 
 # tur -> zorunlu alanlar
 _ZORUNLU = {
@@ -29,6 +30,7 @@ _ZORUNLU = {
     "yedek_oneri": ("kimlik", "model", "hata_turu", "yedek", "adaylar"),
     "ozet": ("kimlik", "durum"),
     "model_gecisi": ("onceki", "yeni"),
+    "yaris": ("kimlik", "durum", "gorev", "yarismacilar"),
 }
 
 
@@ -122,6 +124,15 @@ def model_gecisi(onceki, yeni, neden="kullanici") -> dict:
     return {"tur": "model_gecisi", "onceki": onceki, "yeni": yeni, "neden": neden}
 
 
+def yaris(kimlik, durum, gorev, yarismacilar, *, baslangic=None, kazanan=None, neden=None, uyari=None,
+          uygulama=None, test_komutu=None) -> dict:
+    """Aynı görevi birden çok modele yarıştırma (ek_yaris). `yarismacilar`: her yarışmacının anlık durumu."""
+    _secim(durum, YARIS_DURUMLARI, "durum")
+    return {"tur": "yaris", "kimlik": kimlik, "durum": durum, "gorev": gorev, "yarismacilar": list(yarismacilar),
+            "baslangic": baslangic, "kazanan": kazanan, "neden": neden, "uyari": uyari, "uygulama": uygulama,
+            "test_komutu": test_komutu}
+
+
 def dogrula(olay: dict) -> None:
     """Bilinmeyen `tur`, eksik zorunlu alan ya da geçersiz sabit değer → ValueError."""
     if not isinstance(olay, dict):
@@ -156,3 +167,5 @@ def dogrula(olay: dict) -> None:
             _secim(olay["durum"], YEDEK_DURUMLARI, "durum")
     elif tur == "ozet":
         _secim(olay["durum"], OZET_DURUMLARI, "durum")
+    elif tur == "yaris":
+        _secim(olay["durum"], YARIS_DURUMLARI, "durum")

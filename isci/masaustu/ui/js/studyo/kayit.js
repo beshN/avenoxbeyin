@@ -62,3 +62,13 @@ export function girisKancalariniBagla(arg) {
 /** onizlemeKaydet(tur, (is_, yol, bilgi) => HTMLElement | null); null dönerse varsayılan çizim kullanılır. */
 export function onizlemeKaydet(tur, fn) { if (typeof tur !== "string" || typeof fn !== "function") throw new Error("onizlemeKaydet: tur ve işlev gerekli"); onizlemeler.set(tur, fn); }
 export function onizlemeCizici(tur) { return onizlemeler.get(tur) || null; }
+
+// ---- Değişiklikler sekmesi ekleri (ör. yarış farkları): oturumun değişiklik listesinin üstüne çizilir.
+const degisiklikEkleri_ = [];
+/** degisiklikEkiKaydet(({is, oturum, yenile}) => HTMLElement | null) */
+export function degisiklikEkiKaydet(fn) { if (typeof fn !== "function") throw new Error("degisiklikEkiKaydet: işlev gerekli"); degisiklikEkleri_.push(fn); }
+export function degisiklikEkleri(arg) {
+  const r = [];
+  for (const f of degisiklikEkleri_) { try { const el = f(arg); if (el) r.push(el); } catch (e) { uyar("değişiklik eki", e); } }
+  return r;
+}
