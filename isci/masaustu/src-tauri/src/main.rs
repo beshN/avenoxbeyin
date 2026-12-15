@@ -10,6 +10,8 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
+mod servis;
+
 static KULLANICI_PATH: OnceLock<String> = OnceLock::new();
 static KAYNAK: OnceLock<PathBuf> = OnceLock::new();
 static ORTAM: Mutex<Option<Ortam>> = Mutex::new(None);
@@ -381,9 +383,18 @@ fn main() {
             std::thread::spawn(|| {
                 let _ = ortam_al();
             });
+            // Stüdyo oturum servisi (Python) kalıcı alt süreç olarak başlar.
+            servis::Servis::baslat(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![ortam, isci, cli_kur, klasor_ac])
+        .on_window_event(|pencere, olay| {
+            if let tauri::WindowEvent::Destroyed = olay {
+                if let Some(s) = pencere.app_handle().try_state::<std::sync::Arc<servis::Servis>>() {
+                    s.kapat();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![ortam, isci, cli_kur, klasor_ac, servis::servis_gonder])
         .run(tauri::generate_context!())
         .expect("İşçi başlatılamadı");
 }

@@ -18,7 +18,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+      "assetProtocol": { "enable": true, "scope": { "allow": ["$HOME/**"], "deny": [] } },
+      "csp": "default-src 'self'; img-src 'self' data: asset: http://asset.localhost; media-src asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -37,7 +38,8 @@
       "../../src/isci/ajanlar.py": "py/isci/ajanlar.py",
       "../../src/isci/aktar.py": "py/isci/aktar.py",
       "../../src/isci/inceleme.schema.json": "py/isci/inceleme.schema.json",
-      "../../src/isci/ajanlar/": "py/isci/ajanlar/"
+      "../../src/isci/ajanlar/": "py/isci/ajanlar/",
+      "../../src/isci/studyo/": "py/isci/studyo/"
     },
     "category": "DeveloperTool",
     "shortDescription": "Claude Code, Codex ve Antigravity'yi birbirine alt ajan olarak verir",
