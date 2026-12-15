@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sahte Claude CLI (stream-json + stdio onay). Gerçek kayıttaki alan adlarını kullanır.
 
-FAKE_LOG: argv ve alınan her satır JSON olarak eklenir. FAKE_SENARYO: metin | onay | kota | uzun.
+FAKE_LOG: argv ve alınan her satır JSON olarak eklenir. FAKE_SENARYO: metin | onay | kota | uzun | cokus.
 """
 import json
 import os
@@ -75,6 +75,11 @@ def tur(mesaj):
             "five_hour": {"utilization": 1.0, "resetsAt": 1797245400},
             "seven_day": {"utilization": 0.5, "resetsAt": 1797238800}}}})
         sonuc("rate_limit: usage limit reached", hata=True, subtype="error_during_execution")
+    elif SENARYO == "cokus":  # tur ortasında süreç ölür: result satırı hiç gelmez
+        delta("yarı")
+        sys.stderr.write("sahte claude çöktü\n")
+        sys.stderr.flush()
+        os._exit(3)
     elif SENARYO == "uzun":
         i = 0
         while not _durdur.is_set() and i < 600:

@@ -7,7 +7,7 @@ import uuid
 
 from studyo import olaylar
 from studyo.surec import AltSurec
-from studyo.surucu import MODLAR, Surucu, SurucuHatasi, hata_siniflandir
+from studyo.surucu import MODLAR, Surucu, SurucuHatasi, hata_siniflandir, surec_canli
 
 _MOD_ESLEME = {"plan": "plan", "onayli": "manual", "otonom": "acceptEdits"}
 _ARAC_ESLEME = {
@@ -37,6 +37,8 @@ class ClaudeSurucu(Surucu):
         self._araclar: dict = {}       # tool_use_id -> (ad, ozet)
         self._kilit = threading.Lock()
         self._mcp_dosya: str | None = None
+        self._onsoz_dosya: str | None = None
+        self._tur_aktif = False
 
     # -- komut satırı -------------------------------------------------------
     def _argv_olustur(self) -> list:
@@ -49,7 +51,13 @@ class ClaudeSurucu(Surucu):
         if self.model:
             a += ["--model", self.model]
         if self.onsoz:
-            a += ["--append-system-prompt", self.onsoz]
+            # Çok satırlı önsöz argv'ye girmez: Windows'ta npm claude.cmd sarmalayıcısı cmd.exe'den geçer,
+            # satır sonunda keser ve " & | % ile komut enjeksiyonuna açıktır. Dosyadan okunur.
+            if self._onsoz_dosya is None:
+                fd, self._onsoz_dosya = tempfile.mkstemp(prefix="isci-onsoz-", suffix=".md")
+                with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+                    f.write(self.onsoz)
+            a += ["--append-system-prompt-file", self._onsoz_dosya]
         if self.mcp:
             if self._mcp_dosya is None:
                 fd, self._mcp_dosya = tempfile.mkstemp(prefix="isci-mcp-", suffix=".json")
@@ -105,7 +113,11 @@ class ClaudeSurucu(Surucu):
                 self._init_hata = mesaj
                 self._init_olay.set()
             else:
-                self.olay(olaylar.hata(mesaj, hata_siniflandir(ek)))
+                tur = hata_siniflandir(ek)
+                self.olay(olaylar.hata(mesaj, tur))
+                if self._tur_aktif:  # result satırı hiç gelmeyecek: tur hata ile biter
+                    self._tur_aktif = False
+                    self.olay(olaylar.tur_bitti("hata", hata_turu=tur, mesaj=mesaj))
 
     # -- ayrıştırıcı ------------------------------------------------------------
     def _satir_isle(self, o: dict) -> None:
@@ -186,6 +198,7 @@ class ClaudeSurucu(Surucu):
         self.olay(olaylar.kota("claude", bes_saat=pencere(p.get("five_hour")), haftalik=pencere(p.get("seven_day"))))
 
     def _sonuc(self, o: dict) -> None:
+        self._tur_aktif = False
         kullanim = o.get("usage")
         durduruldu, self._durduruldu = self._durduruldu, False
         if durduruldu:
@@ -199,7 +212,15 @@ class ClaudeSurucu(Surucu):
     # -- sürücü arayüzü ---------------------------------------------------------
     def gonder(self, metin: str) -> None:
         self._durduruldu = False
-        self._yaz({"type": "user", "message": {"role": "user", "content": metin}})
+        self._tur_aktif = True
+        try:
+            self._yaz({"type": "user", "message": {"role": "user", "content": metin}})
+        except SurucuHatasi:
+            self._tur_aktif = False
+            raise
+
+    def canli(self) -> bool:
+        return not self._kapali and surec_canli(self._surec)
 
     def onay_cevapla(self, kimlik: str, karar: str) -> None:
         with self._kilit:
@@ -235,6 +256,12 @@ class ClaudeSurucu(Surucu):
             except OSError:
                 pass
             self._mcp_dosya = None
+        if self._onsoz_dosya:
+            try:
+                os.unlink(self._onsoz_dosya)
+            except OSError:
+                pass
+            self._onsoz_dosya = None
 
 
 SURUCU = ClaudeSurucu

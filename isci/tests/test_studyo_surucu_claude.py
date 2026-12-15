@@ -132,7 +132,9 @@ class ClaudeTest(unittest.TestCase):
         a = s._argv_olustur()
         self.assertEqual(a[a.index("--resume") + 1], "abc")
         self.assertEqual(a[a.index("--model") + 1], "opus")
-        self.assertEqual(a[a.index("--append-system-prompt") + 1], "ÖNSÖZ")
+        with open(a[a.index("--append-system-prompt-file") + 1], encoding="utf-8") as f:
+            self.assertEqual(f.read(), "ÖNSÖZ")
+        s.kapat()
         for bayrak in ("-p", "--input-format", "--output-format", "--verbose", "--include-partial-messages"):
             self.assertIn(bayrak, a)
 

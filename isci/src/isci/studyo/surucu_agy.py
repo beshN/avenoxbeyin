@@ -4,7 +4,7 @@ import threading
 
 from studyo import olaylar
 from studyo.surec import AltSurec, isci_yonet
-from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir
+from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, surec_canli
 
 _MOD_ESLEME = {"plan": "plan", "onayli": "default", "otonom": "accept-edits"}
 _ARAC_ESLEME = {
@@ -169,6 +169,9 @@ class AgySurucu(Surucu):
     def durdur(self) -> None:
         if self._oturum_id and self._tur_id is not None:
             self._bildirim("session/cancel", {"sessionId": self._oturum_id})
+
+    def canli(self) -> bool:
+        return not self._kapaniyor and surec_canli(self._surec)
 
     def kapat(self) -> None:
         self._kapaniyor = True

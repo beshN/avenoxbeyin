@@ -31,6 +31,23 @@ def isci_yonet():
     return _ISCI_YONET
 
 
+def popen_argumani(program: str, args: list, windows: bool | None = None):
+    """Popen'e verilecek argüman. Windows'ta .cmd/.bat (npm sarmalayıcısı: claude/codex/agy) cmd.exe'den geçer;
+    Python listeyi kaçışsız verir (& | % ^ " komut ayırıcı/genişletme olur). Bu yüzden isci_yonet'in
+    `_cmd_satiri`'yle her argüman kaçışlanır; satır sonu/NUL içeren argüman cmd.exe'den geçemez: reddedilir."""
+    if windows is None:
+        windows = os.name == "nt"
+    if windows and Path(str(program).replace("\\", "/")).suffix.lower() in (".cmd", ".bat"):
+        argv = [program, *args]
+        if any(c in str(a) for a in argv for c in "\r\n\0"):
+            raise SurucuHatasi("diger", "Windows .cmd sarmalayıcısına satır sonu içeren argüman verilemez")
+        try:
+            return isci_yonet()._cmd_satiri(argv)
+        except Exception as e:
+            raise SurucuHatasi("diger", f"komut satırı kurulamadı: {e}") from e
+    return [program, *args]
+
+
 class AltSurec:
     def __init__(self, argv: list, cwd: str, ortam_ek: dict | None = None):
         self.argv = list(argv)
@@ -55,7 +72,9 @@ class AltSurec:
         else:
             kw["start_new_session"] = True
         try:
-            self._p = subprocess.Popen([program, *self.argv[1:]], **kw)
+            self._p = subprocess.Popen(popen_argumani(program, self.argv[1:]), **kw)
+        except SurucuHatasi:
+            raise
         except FileNotFoundError as e:
             raise SurucuHatasi("kurulu_degil", f"`{self.argv[0]}` bulunamadı: {e}") from e
         except OSError as e:

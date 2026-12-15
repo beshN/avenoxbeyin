@@ -7,7 +7,7 @@ from typing import Any
 
 from studyo import olaylar
 from studyo.surec import AltSurec
-from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir
+from studyo.surucu import Surucu, SurucuHatasi, hata_siniflandir, surec_canli
 
 SURUM = "0.1"
 # mod -> (sandbox, approvalPolicy); danger-full-access hiçbir modda yok
@@ -160,10 +160,14 @@ class CodexSurucu(Surucu):
         try:
             self._istek("initialize", {"clientInfo": {"name": "isci-studyo", "version": SURUM}})
             self._yaz({"method": "initialized"})
+            sandbox, politika = _MOD_ESLEME[self.mod]
             if self.devam:
-                sonuc = self._istek("thread/resume", {"threadId": self.devam})
+                # Mod açıkça verilir: yoksa codex kullanıcının ~/.codex/config.toml varsayılanını kullanır
+                # (danger-full-access olabilir). İlk tur da politikayı taşısın.
+                sonuc = self._istek("thread/resume", {"threadId": self.devam, "cwd": self.cwd, "sandbox": sandbox,
+                                                      "approvalPolicy": politika, "approvalsReviewer": "user"})
+                self._mod_yeni = True
             else:
-                sandbox, politika = _MOD_ESLEME[self.mod]
                 p = {"cwd": self.cwd, "sandbox": sandbox, "approvalPolicy": politika, "approvalsReviewer": "user"}
                 if self.onsoz:
                     p["developerInstructions"] = self.onsoz
@@ -233,6 +237,9 @@ class CodexSurucu(Surucu):
             raise ValueError(f"geçersiz mod: {mod!r}")
         self.mod = mod
         self._mod_yeni = True
+
+    def canli(self) -> bool:
+        return not self._kapaniyor and surec_canli(self._surec)
 
     def kota_oku(self) -> dict:
         sonuc = self._istek("account/rateLimits/read", None)

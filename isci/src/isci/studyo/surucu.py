@@ -63,6 +63,15 @@ class Surucu:
     def kapat(self) -> None:
         raise NotImplementedError
 
+    def canli(self) -> bool:
+        """Alt süreç hâlâ çalışıyor mu? Ölmüş sürücü yeniden açılır (OturumYoneticisi)."""
+        return True
+
+
+def surec_canli(surec) -> bool:
+    p = getattr(surec, "popen", None) if surec is not None else None
+    return p is not None and p.poll() is None
+
 
 def surucu_olustur(model: str, **kw) -> Surucu:
     if model not in MODELLER:
