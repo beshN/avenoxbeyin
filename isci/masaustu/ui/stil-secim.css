@@ -1,0 +1,30 @@
+/* Seçim kutuları: tüm <select>'ler için tek, sakin görünüm (yerel ok yerine özel ok). */
+select {
+  -webkit-appearance: none; appearance: none;
+  height: 32px; min-width: 120px; padding: 0 32px 0 11px;
+  border: 1px solid var(--cizgi); border-radius: var(--r);
+  background-color: var(--yuzey);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%236b6f78' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+  box-shadow: 0 1px 2px rgba(20, 24, 32, .05);
+  color: var(--murekkep); font-size: 13px; font-weight: 500; line-height: 30px;
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+  cursor: pointer; transition: border-color .12s, box-shadow .12s, background-color .12s;
+}
+select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--murekkep) 28%, var(--cizgi)); background-color: var(--yuzey-2); }
+select:focus { outline: none; }
+select:focus-visible, select:focus { border-color: var(--odak); box-shadow: 0 0 0 3px color-mix(in srgb, var(--odak) 22%, transparent); }
+select:disabled { opacity: .55; cursor: not-allowed; }
+select option { background: var(--yuzey); color: var(--murekkep); font-weight: 400; }
+select::-ms-expand { display: none; }
+@media (prefers-color-scheme: dark) {
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23a9adb6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+    box-shadow: none;
+  }
+}
+/* Üst bardaki aktif iş seçici: biraz daha belirgin, hap biçimi. */
+#is-secici { height: 30px; min-width: 170px; max-width: 280px; padding-left: 12px; border-radius: 999px; font-weight: 600; background-color: var(--yuzey-2); }
+/* Sohbet alt çubuğundaki model seçici: kompakt. */
+.model-secici { height: 30px; min-width: 140px; font-size: 12.5px; }
+.secim { padding-right: 32px; }
