@@ -13,6 +13,7 @@ BELLEK_DURUMLARI = ("bekliyor", "eklendi", "yazildi", "reddedildi", "engellendi"
 BELLEK_TURLERI = ("karar", "kural", "bilgi")
 YEDEK_DURUMLARI = ("bekliyor", "kabul", "bekle")
 OZET_DURUMLARI = ("hazirlaniyor", "hazir", "kaydedildi", "hata")
+DEVIR_DURUMLARI = ("hazirlaniyor", "hazir", "hata")
 
 # tur -> zorunlu alanlar
 _ZORUNLU = {
@@ -29,6 +30,7 @@ _ZORUNLU = {
     "yedek_oneri": ("kimlik", "model", "hata_turu", "yedek", "adaylar"),
     "ozet": ("kimlik", "durum"),
     "model_gecisi": ("onceki", "yeni"),
+    "devir": ("kimlik", "durum"),
 }
 
 
@@ -118,6 +120,12 @@ def ozet(kimlik, durum, ozet="", *, yeni_oturum=None, mesaj=None) -> dict:
             "yeni_oturum": yeni_oturum, "mesaj": mesaj}
 
 
+def devir(kimlik, durum, **alanlar) -> dict:
+    """Devir noktası (model geçişinde yeni modele aktarılan yapılandırılmış bağlam) kartı."""
+    _secim(durum, DEVIR_DURUMLARI, "durum")
+    return {"tur": "devir", "kimlik": kimlik, "durum": durum, **alanlar}
+
+
 def model_gecisi(onceki, yeni, neden="kullanici") -> dict:
     return {"tur": "model_gecisi", "onceki": onceki, "yeni": yeni, "neden": neden}
 
@@ -156,3 +164,5 @@ def dogrula(olay: dict) -> None:
             _secim(olay["durum"], YEDEK_DURUMLARI, "durum")
     elif tur == "ozet":
         _secim(olay["durum"], OZET_DURUMLARI, "durum")
+    elif tur == "devir":
+        _secim(olay["durum"], DEVIR_DURUMLARI, "durum")

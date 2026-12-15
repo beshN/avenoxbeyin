@@ -7,3 +7,4 @@ import "./ek_beyin.js";
 import "./ek_skiller.js";
 import "./ek_modeller.js";
 import "./ek_video.js";
+import "./ek_devir.js";

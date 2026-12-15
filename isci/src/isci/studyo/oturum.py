@@ -148,6 +148,7 @@ class OturumYoneticisi:
         self._onisleyiciler: list = []  # fn(oturum, metin) -> dict | None: gonder ön süzgeci
         self._onay_kurallari: list = []  # fn(oturum, olay) -> "izin" | "red" | None
         self._kapat_dinleyiciler: list = []  # fn(oturum): oturum kapatıldıktan sonra
+        self._gecis_kancalari: list = []  # fn(oturum, meta, yeni, neden, alt_model) -> {"onsoz", "olay"} | None
         self._mcp_araclar: dict = {}    # ad -> (fn, tanim)
         self.mcp_saglayici = None       # fn(oturum, model, ust) -> {"ad","command","args","env"} | None
         self._yarida_isaretle()
@@ -454,6 +455,7 @@ class OturumYoneticisi:
                 mesajlar.append(f"Yanıt: {e.get('metin', '')}")
         ozet = (f"--- ÖNCEKİ KONUŞMA ---\nönceki model: {meta['model']}\n"
                 + "\n".join(mesajlar[-OZET_MESAJ_SAYISI:]) + "\n")
+        ozet, ek_olay = self._gecis_kancalarina(oturum, meta, model, neden, alt_model, ozet)
         with self._kilit:
             if o.kapali or self._acik.get(oturum) is not o or not o.hazir.is_set():
                 raise HataYanit("oturum_kapali", f"Oturum açık değil: {oturum}")
@@ -461,12 +463,29 @@ class OturumYoneticisi:
             o.hazir.clear()
             eski, o.surucu = o.surucu, None
         try:
-            self._model_gec(o, oturum, model, meta, ozet, eski, neden, alt_model)
+            self._model_gec(o, oturum, model, meta, ozet, eski, neden, alt_model, ek_olay)
         finally:
             o.hazir.set()
 
+    def _gecis_kancalarina(self, oturum: str, meta: dict, model: str, neden: str, alt_model, ozet: str) -> tuple:
+        """Model geçişi kancaları (ör. ek_devir): yeni modelin ön sözünü ve model_gecisi olayına ek alanları verir.
+        Kanca hata verirse varsayılan (son mesajlar) özet kullanılır."""
+        ek_olay: dict = {}
+        for fn in list(self._gecis_kancalari):
+            try:
+                r = fn(oturum, dict(meta), model, neden, alt_model)
+            except Exception as e:
+                print(f"[oturum] model geçişi kancası hatası: {type(e).__name__}", file=sys.stderr)
+                continue
+            if isinstance(r, dict):
+                if isinstance(r.get("onsoz"), str) and r["onsoz"].strip():
+                    ozet = r["onsoz"]
+                if isinstance(r.get("olay"), dict):
+                    ek_olay.update(r["olay"])
+        return ozet, ek_olay
+
     def _model_gec(self, o: _Oturum, oturum: str, model: str, meta: dict, ozet: str, eski, neden: str,
-                   alt_model: str | None = None) -> None:
+                   alt_model: str | None = None, ek_olay: dict | None = None) -> None:
         try:
             eski.kapat()
         except Exception:
@@ -478,7 +497,7 @@ class OturumYoneticisi:
             onceki = meta["model"]
             meta.update(model=model, model_oturumu=None, durum="bos", alt_model=alt_model)
             self._meta_yaz(meta)
-        self._kaydet(oturum, olaylar.model_gecisi(onceki, model, neden))
+        self._kaydet(oturum, {**(ek_olay or {}), **olaylar.model_gecisi(onceki, model, neden)})
         if not self._surucu_baslat(o, model, meta["mod"], None, ozet):
             self._acik_birak(o)
 
@@ -816,6 +835,10 @@ class OturumYoneticisi:
 
     def onay_kurali_ekle(self, fn) -> None:
         self._onay_kurallari.append(fn)
+
+    def model_gecis_kancasi(self, fn) -> None:
+        """fn(oturum, meta, yeni_model, neden, alt_model) -> {"onsoz": str, "olay": dict} | None; geçişten önce."""
+        self._gecis_kancalari.append(fn)
 
     # -- MCP araçları ---------------------------------------------------------
     def mcp_arac_kaydet(self, ad: str, fn, tanim: dict) -> None:
