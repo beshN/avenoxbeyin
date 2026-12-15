@@ -1,0 +1,163 @@
+{
+ "aciklama": "Beyin 3.0.0 `skill-import --plan` çıktısı (video-motoru; ad henüz alınmamışken), kurulum sonucu ve ikinci kurulum hatası. Güncelleme tespiti Beyin'den gelmez: paket dosyalarının sha256'sı kurulu kopyayla karşılaştırılır.",
+ "plan": {
+  "id": {
+   "name": "video-motoru",
+   "taken": false
+  },
+  "layout": "single_skill",
+  "tree_sha256": "4fc2c626b0d506a2a61c8ca3df58c50f404db03563f7843f81621f6add307a0c",
+  "files": [
+   {
+    "path": "KURULUM.md",
+    "size": 4330,
+    "sha256": "418862085a6e1871fbe5829120d3c9d8d168bd57b58729fed8045603941e8117",
+    "executable": false
+   },
+   {
+    "path": "KUTUPHANE.md",
+    "size": 4066,
+    "sha256": "269b7613449125ee7a1042bc69cb4981cb692aaac0b5bfbac46bf66220b365b7",
+    "executable": false
+   },
+   {
+    "path": "README.md",
+    "size": 2419,
+    "sha256": "f15951f9b951440f5f781a1ca2878531be52916c340fbc144b66a3b81a61c32f",
+    "executable": false
+   },
+   {
+    "path": "REFERANS.md",
+    "size": 3637,
+    "sha256": "1359e40f3ae5a1b6dbb014c04a5077cac8dc52a268204e34890443624b356346",
+    "executable": false
+   },
+   {
+    "path": "REPO.md",
+    "size": 5503,
+    "sha256": "ff0fb3c3a585f188a455dba6ade00475f2af59c071aa45f83fc8afad8fa3a860",
+    "executable": false
+   },
+   {
+    "path": "SKILL.md",
+    "size": 10752,
+    "sha256": "efad8e416435f2848a25ef059899d6f12582691b6b43e76680b93f0b501d63f9",
+    "executable": false
+   },
+   {
+    "path": "on-kontrol.py",
+    "size": 10817,
+    "sha256": "2f61d28273be0606040c1a0f660ec6062402be029449e44ca4e943ea295f52cd",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/Acik-Isler.md",
+    "size": 251,
+    "sha256": "5e3a35e2976713bf0ef03ebc8dde2a6b78f5059600817ea3bea52744782b5564",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/Araclar.md",
+    "size": 856,
+    "sha256": "16f730e071ae584291d0237f0bd46e1b38402360c1c5b82a14dbadda4894406c",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/Dersler.md",
+    "size": 305,
+    "sha256": "f863e7f25e2d82c80276fc7e466d41efe5beb4eef62a5e61df5db0be551325cd",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/KURGU-NOTU.md",
+    "size": 576,
+    "sha256": "1835d765e6dc5f2c7463e26be49eab3c65f29a842ba90b119571ef90392b4d14",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/Kutuphane.md",
+    "size": 1391,
+    "sha256": "6fda009c648aae9a9b61bb4fa1a16811c8c352f0de6085bb7c99e08fb4227121",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/Marka.md",
+    "size": 1373,
+    "sha256": "8a0cf522a3c099c97f74a9151e5d1e420d6fc23b4338ccd292d8a7c14b5e7dbf",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/Referanslar.md",
+    "size": 589,
+    "sha256": "615a74a5122c3ba7250d0cc4d585f9f86e2f990ff0b1daef80bce04f61ae95e3",
+    "executable": false
+   },
+   {
+    "path": "sablonlar/Sahne-Envanteri.md",
+    "size": 410,
+    "sha256": "5999d9c2fbc4f79a0fcedd90ee4c8c718268b2ea7c431d30dd7c79a81912e85f",
+    "executable": false
+   }
+  ],
+  "components": [
+   {
+    "kind": "skill",
+    "path": "SKILL.md",
+    "executes_code": null
+   },
+   {
+    "kind": "script",
+    "path": "on-kontrol.py",
+    "executes_code": true
+   }
+  ],
+  "writes": [
+   ".agents/skills/video-motoru/",
+   ".claude/skills/video-motoru/",
+   ".kiro/skills/video-motoru/",
+   ".agents/.skill-backups/",
+   ".claude/.skill-backups/",
+   ".kiro/.skill-backups/"
+  ],
+  "state_writes": [
+   "skills.sqlite3"
+  ],
+  "part": null,
+  "findings": [
+   {
+    "code": "executable",
+    "path": "on-kontrol.py"
+   }
+  ],
+  "totals": {
+   "files": 15,
+   "bytes": 47275,
+   "complete": true
+  },
+  "importable": true,
+  "names_are_untrusted": true
+ },
+ "kurulum": {
+  "synced": [
+   "beyin",
+   "beyin-doktor",
+   "beyin-guncelle",
+   "beyin-kontrol",
+   "veri-cek",
+   "video-motoru"
+  ],
+  "conflicts": [],
+  "unmanaged": [],
+  "mode": "symlink"
+ },
+ "ikinci_kurulum": {
+  "error": "ValueError",
+  "message": "skill name already exists"
+ },
+ "kurulum_yerleri": [
+  ".agents/skills/video-motoru/",
+  ".claude/skills/video-motoru/ (-> ../../.agents/skills/video-motoru)",
+  ".kiro/skills/video-motoru/ (-> ../../.agents/skills/video-motoru)"
+ ],
+ "guncelleme": "skill-import ad alınmışken reddeder; güncelleme .agents/skills/<ad> üzerine yazılıp `skill-sync` ile yayılır (çakışma yok, symlink aynalar otomatik güncel)."
+}

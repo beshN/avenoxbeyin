@@ -14,7 +14,7 @@ try {
     const { h } = await import("/js/temel.js");
     const k = await import("/js/studyo/kayit.js");
     window.__kancaSayac = 0; window.__kancaBirak = 0;
-    k.ekranKaydet({ ad: "deneme-genel", baslik: "Deneme Genel", menu: "Deneme G", ikon: "bellek", bolum: "genel", sira: 5,
+    k.ekranKaydet({ ad: "deneme-genel", baslik: "Deneme Genel", menu: "Deneme G", ikon: "bellek", bolum: "genel", sira: 9999,
       ciz: (kok) => { kok.replaceChildren(h("div#deneme-genel-icerik", "genel ekran")); } });
     k.ekranKaydet({ ad: "deneme-bu", baslik: "Deneme Bu İş", ikon: "skill", bolum: "bu_iste", sira: 1,
       ciz: (kok, parametre) => { kok.replaceChildren(h("div#deneme-bu-icerik", "bu işte ekran " + parametre)); } });

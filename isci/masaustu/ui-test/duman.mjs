@@ -67,7 +67,7 @@ try {
     (await sayfa.locator('#sol .sol-is[data-bolum="kod"] .etiket').allTextContents()).join() === "Fatura API"
     && (await sayfa.locator('#sol .sol-is[data-bolum="uretim"] .etiket').allTextContents()).join().includes("Kanal İşleri"));
   kontrol("türe göre ayrı simge (kod ve üretim)", (await sayfa.locator("#sol .tur-glyph.kod").count()) === 1 && (await sayfa.locator("#sol .tur-glyph.uretim").count()) === 1);
-  const genelMenu = await sayfa.locator("#gezinme .yan-genel .etiket").allTextContents();
+  const genelMenu = await sayfa.locator("#gezinme li:not(.kayitli) .yan-genel .etiket").allTextContents();
   kontrol("alt grupta genel ekranlar", genelMenu.join("|") === "İşler (arka plan)|Ajanlar|Entegrasyon|Modeller / Ayarlar", genelMenu.join("|"));
   const sonlar = await sayfa.locator("#sol-son .yan-son").count();
   kontrol("Son kullanılanlar işler arası oturumları listeler", sonlar >= 6, String(sonlar));

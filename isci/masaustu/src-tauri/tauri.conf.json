@@ -39,7 +39,8 @@
       "../../src/isci/aktar.py": "py/isci/aktar.py",
       "../../src/isci/inceleme.schema.json": "py/isci/inceleme.schema.json",
       "../../src/isci/ajanlar/": "py/isci/ajanlar/",
-      "../../src/isci/studyo/": "py/isci/studyo/"
+      "../../src/isci/studyo/": "py/isci/studyo/",
+      "../../../extras/": "extras/"
     },
     "category": "DeveloperTool",
     "shortDescription": "Claude Code, Codex ve Antigravity'yi birbirine alt ajan olarak verir",
