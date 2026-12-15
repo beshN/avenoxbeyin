@@ -255,7 +255,7 @@ class I9GoreliYollar(YasamTabani):
         self.assertEqual(e["klasor_disi"], [dis])
         self.assertEqual(e["ozet"], "alt/a.txt")
         self.assertEqual(e["girdi"], {"file_path": ic})
-        self.assertEqual(self.gunluk(o)[-1]["dosyalar"], ["alt/a.txt", "/etc/hosts"])
+        self.assertEqual(self.gunluk(o)[-1]["dosyalar"], ["alt/a.txt", dis])
 
     def test_goreli_yol_cwdye_gore_cozulur(self):
         alt = self.klasor / "alt"
