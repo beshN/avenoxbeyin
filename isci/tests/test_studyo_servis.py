@@ -1,9 +1,13 @@
 """Stüdyo servis yöntemleri: sahte yönetici ile bağlama, ortam, kota, dosyalar, değişiklikler."""
 import json
 import os
+import queue
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -163,7 +167,7 @@ class ServisTest(unittest.TestCase):
             subprocess.run(["git", "-C", str(klasor), *arg], capture_output=True, check=True)
         a = anlik.al(str(klasor))
         o = self.cagir("oturum.ac", **{"is": is_["kimlik"], "model": "codex"})
-        self.yonetici._meta(o["kimlik"], anlik=a)
+        self.yonetici._meta(o["kimlik"], anlikler=[{"zaman": 1.0, "anlik": a}])
         (klasor / "yeni.txt").write_text("merhaba\n", encoding="utf-8")
         (klasor / "a.txt").write_text("iki\n", encoding="utf-8")
         liste = {d["yol"]: d["durum"] for d in self.cagir("degisiklik.liste", oturum=o["kimlik"])}
@@ -216,6 +220,102 @@ class OrtamSurecTest(unittest.TestCase):
             self.assertIn("surum", ortam)
             self.assertIn("kasa", ortam)
             self.assertEqual(yanit[2]["sonuc"], {"tamam": True})
+
+
+SAHTE_CODEX = KOK / "tests" / "fixtures" / "sahte_codex_appserver.py"
+
+
+class UcTanUcaCodexTest(unittest.TestCase):
+    """Gerçek servis.py alt süreci + gerçek OturumYoneticisi/CodexSurucu + sahte `codex app-server`."""
+
+    def _bekle(self, kuyruk, kosul, saniye=15):
+        bitis = time.time() + saniye
+        while True:
+            kalan = bitis - time.time()
+            if kalan <= 0:
+                self.fail("beklenen satır gelmedi")
+            try:
+                m = kuyruk.get(timeout=kalan)
+            except queue.Empty:
+                self.fail("beklenen satır gelmedi")
+            if m is None:
+                self.fail("servis beklenmedik şekilde kapandı")
+            if kosul(m):
+                return m
+
+    @unittest.skipUnless(shutil.which("git"), "git yok")
+    @unittest.skipIf(os.name == "nt", "sh sarmalayıcısı")
+    def test_uctan_uca_onay(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            tmp = Path(tmp)
+            bin_ = tmp / "bin"
+            bin_.mkdir()
+            sarmalayici = bin_ / "codex"
+            sarmalayici.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{SAHTE_CODEX}" onay\n', encoding="utf-8")
+            sarmalayici.chmod(0o755)
+            kod = tmp / "kod"
+            kod.mkdir()
+            (kod / "a.txt").write_text("bir\n", encoding="utf-8")
+            for arg in (("init", "-q"), ("config", "user.email", "t@t"), ("config", "user.name", "t"),
+                        ("add", "."), ("commit", "-qm", "ilk")):
+                subprocess.run(["git", "-C", str(kod), *arg], capture_output=True, check=True)
+            env = {k: v for k, v in os.environ.items() if k not in ("ISCI_YONET_KASA", "BEYIN_VAULT")}
+            env.update({"PATH": str(bin_) + os.pathsep + os.environ.get("PATH", ""),
+                        "ISCI_YONET_HOME": str(tmp / "home"), "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
+            p = subprocess.Popen([sys.executable, str(SERVIS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, cwd=tmp, env=env)
+            self.addCleanup(lambda: p.poll() is None and p.kill())
+            kuyruk = queue.Queue()
+
+            def oku():
+                for ham in p.stdout:
+                    try:
+                        kuyruk.put(json.loads(ham.decode("utf-8")))
+                    except ValueError:
+                        pass
+                kuyruk.put(None)
+
+            threading.Thread(target=oku, daemon=True).start()
+            sayac = [0]
+
+            def cagir(yontem, **params):
+                sayac[0] += 1
+                kimlik = sayac[0]
+                p.stdin.write((json.dumps({"id": kimlik, "yontem": yontem, "params": params},
+                                          ensure_ascii=False) + "\n").encode("utf-8"))
+                p.stdin.flush()
+                y = self._bekle(kuyruk, lambda m: m.get("id") == kimlik)
+                self.assertNotIn("hata", y, y)
+                return y["sonuc"]
+
+            self._bekle(kuyruk, lambda m: m.get("olay") == "servis.hazir")
+            is_ = cagir("is.olustur", ad="Kod İşi", tur="kod", klasor=str(kod), varsayilan_model="codex",
+                        izinli_modeller=["codex"], beyin=False)
+            o = cagir("oturum.ac", **{"is": is_["kimlik"], "model": "codex", "mod": "onayli"})
+            self.assertEqual(o["durum"], "bos", o)
+            self.assertEqual(cagir("oturum.gonder", oturum=o["kimlik"], metin="merhaba dosyası yaz 🎬"),
+                             {"durum": "gonderildi"})
+            onay = self._bekle(kuyruk, lambda m: m.get("olay") == "oturum.olay"
+                               and m["veri"]["olay"].get("tur") == "onay_iste")["veri"]["olay"]
+            self.assertEqual(cagir("onay.ver", oturum=o["kimlik"], onay=onay["kimlik"], karar="izin"),
+                             {"durum": "gonderildi"})
+            bitti = self._bekle(kuyruk, lambda m: m.get("olay") == "oturum.olay"
+                                and m["veri"]["olay"].get("tur") == "tur_bitti")["veri"]["olay"]
+            self.assertEqual(bitti["durum"], "tamam")
+            olaylar = cagir("oturum.olaylar", oturum=o["kimlik"])
+            self.assertTrue(any(e.get("tur") == "kullanici" and e.get("metin") == "merhaba dosyası yaz 🎬"
+                                for e in olaylar), olaylar)
+            self.assertEqual((kod / "merhaba.txt").read_text(encoding="utf-8"), "selam\n")
+            degisiklik = {d["yol"]: d["durum"] for d in cagir("degisiklik.liste", oturum=o["kimlik"])}
+            self.assertEqual(degisiklik, {"merhaba.txt": "yeni"})
+            cagir("degisiklik.geri_al", oturum=o["kimlik"], yol="merhaba.txt")
+            self.assertFalse((kod / "merhaba.txt").exists())
+            self.assertEqual(cagir("degisiklik.liste", oturum=o["kimlik"]), [])
+            k = cagir("kota.oku")  # açık codex sürücüsünden canlı okuma
+            self.assertEqual(k["codex"]["bes_saat"]["kullanilan"], 4, k)
+            self.assertIsNone(k["agy"])
+            p.stdin.close()
+            self.assertEqual(p.wait(timeout=15), 0)
 
 
 if __name__ == "__main__":

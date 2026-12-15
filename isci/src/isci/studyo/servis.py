@@ -59,16 +59,26 @@ def _ortam_oku(kok: Path) -> dict:
 
 
 def _oturum_anlik(kok: Path, oturum: str):
-    """Oturum meta'sındaki son anlık görüntü (Task 8 tur başına `anlik` olarak yazar)."""
+    """(iş kimliği, oturumun ilk anlık görüntüsü). Task 8 her tur başında meta["anlikler"] listesine
+    {"zaman", "anlik"} ekler; oturum boyunca yapılan tüm değişiklikler ilk anlığa göre hesaplanır."""
+    oturum = str(oturum)
+    if not oturum or "/" in oturum or "\\" in oturum or oturum.startswith("."):
+        return None, None
     try:
-        meta = json.loads((kok / "studyo" / "oturumlar" / str(oturum) / "meta.json")
+        meta = json.loads((kok / "studyo" / "oturumlar" / oturum / "meta.json")
                           .read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
         return None, None
-    a = meta.get("anlik") if isinstance(meta, dict) else None
-    if isinstance(a, list):
-        a = a[-1] if a else None
-    return (meta.get("is") if isinstance(meta, dict) else None), (a if isinstance(a, dict) else None)
+    if not isinstance(meta, dict):
+        return None, None
+    liste = meta.get("anlikler")
+    ilk = None
+    if isinstance(liste, list):
+        for g in liste:
+            if isinstance(g, dict) and isinstance(g.get("anlik"), dict):
+                ilk = g["anlik"]
+                break
+    return meta.get("is"), ilk
 
 
 def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None, depo=None, kok=None) -> None:

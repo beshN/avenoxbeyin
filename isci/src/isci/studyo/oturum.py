@@ -59,6 +59,7 @@ class _Oturum:
         self.bekleyen: dict = {}      # onay kimliği -> (ad, ozet)
         self.boyu_izinli: set = set()
         self.hata_goruldu = False
+        self.model = None
 
 
 class OturumYoneticisi:
@@ -71,6 +72,7 @@ class OturumYoneticisi:
         self.fabrika = surucu_fabrikasi
         self._kilit = threading.RLock()
         self._acik: dict = {}
+        self._son_kota: dict = {}     # model -> son `kota` olayı (canlı sorgu / sürücü bildirimi)
         self._yarida_isaretle()
 
     # -- depolama -----------------------------------------------------------
@@ -132,6 +134,7 @@ class OturumYoneticisi:
         if ek_onsoz:
             onsoz = onsoz + "\n" + ek_onsoz
         o.hata_goruldu = False
+        o.model = model
         s = self.fabrika(model, cwd=o.is_["klasor"], mod=mod, onsoz=onsoz,
                          olay=lambda olay, k=o.kimlik: self._olay(k, olay), devam=devam)
         try:
@@ -301,6 +304,58 @@ class OturumYoneticisi:
             except HataYanit:
                 pass
 
+    def _kota_kaydet(self, olay: dict) -> None:
+        with self._kilit:
+            self._son_kota[olay.get("model")] = olay
+        self.yayinla("kota.guncellendi", olay)
+
+    def kota_oku(self) -> dict:
+        """{"claude"|"codex"|"agy": son kota olayı | "bilinmiyor"}. Codex için canlı `account/rateLimits/read`:
+        açık bir codex sürücüsü varsa o, yoksa kısa ömürlü (tur başlatmayan, ≤ 10 sn) bir sürücü kullanılır.
+        Başarısızlıkta son bilinen değer döner; claude/agy için canlı sorgu yoktur."""
+        with self._kilit:
+            acik = [o.surucu for o in self._acik.values()
+                    if o.model == "codex" and o.surucu is not None and callable(getattr(o.surucu, "kota_oku", None))]
+        canli = False
+        for s in acik:
+            try:
+                s.kota_oku()  # sürücü `kota` olayını _olay üzerinden yayımlar
+                canli = True
+                break
+            except Exception:
+                continue
+        if not canli:
+            self._gecici_codex_kotasi()
+        with self._kilit:
+            return {m: self._son_kota.get(m, "bilinmiyor") for m in MODELLER}
+
+    def _gecici_codex_kotasi(self, zaman: float = 10.0) -> None:
+        def olay(o: dict) -> None:
+            if o.get("tur") == "kota":
+                self._kota_kaydet(o)
+
+        self.kok.mkdir(parents=True, exist_ok=True)
+        try:
+            s = self.fabrika("codex", cwd=str(self.kok), mod="plan", onsoz="", olay=olay, devam=None)
+        except Exception:
+            return
+
+        def calis() -> None:
+            try:
+                s.baslat()
+                s.kota_oku()
+            except Exception:
+                pass
+
+        t = threading.Thread(target=calis, daemon=True)
+        t.start()
+        t.join(zaman)
+        try:
+            s.kapat()  # zaman aşımında da süreci öldürür; bekleyen istek serbest kalır
+        except Exception:
+            pass
+        t.join(2)
+
     def hepsini_kapat(self) -> None:
         with self._kilit:
             kimlikler = list(self._acik)
@@ -324,7 +379,7 @@ class OturumYoneticisi:
             return
         self._kaydet(oturum, olay)
         if tur == "kota":
-            self.yayinla("kota.guncellendi", olay)
+            self._kota_kaydet(olay)
         elif tur == "model_oturumu":
             self._meta_guncelle(oturum, model_oturumu=olay["kimlik"])
         elif tur == "tur_bitti":

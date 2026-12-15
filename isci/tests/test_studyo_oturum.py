@@ -257,5 +257,31 @@ class OturumTesti(unittest.TestCase):
         self.assertIn("taban", self.meta(o)["anlikler"][0]["anlik"])
 
 
+    def test_kota_oku_gecici_codex_ve_bilinmiyor(self):
+        """Açık codex yok: kısa ömürlü sürücü kota_oku çağırır, tur başlatmaz, kapanır; claude/agy bilinmiyor."""
+        kota = olaylar.kota("codex", bes_saat={"kullanilan": 4, "sifirlanma": 1}, haftalik=None)
+
+        class Gecici(SahteSurucu):
+            def kota_oku(self):
+                self.olay(kota)
+                return kota
+
+        y = OturumYoneticisi(self.kok, self.depo, lambda ad, veri: self.yayinlar.append((ad, veri)),
+                             surucu_fabrikasi=lambda model, **kw: Gecici(**kw))
+        sonuc = y.kota_oku()
+        self.assertEqual(sonuc["codex"], kota)
+        self.assertEqual((sonuc["claude"], sonuc["agy"]), ("bilinmiyor", "bilinmiyor"))
+        self.assertTrue(Gecici.ornekler[-1].kapatildi)
+        self.assertEqual(Gecici.ornekler[-1].gonderilen, [])
+        self.assertIn(("kota.guncellendi", kota), self.yayinlar)
+
+    def test_kota_oku_surucu_yok_bilinmiyor(self):
+        def fabrika_yok(model, **kw):
+            raise SurucuHatasi("kurulu_degil", "yok")
+
+        y = OturumYoneticisi(self.kok, self.depo, lambda a, v: None, surucu_fabrikasi=fabrika_yok)
+        self.assertEqual(y.kota_oku(), {"claude": "bilinmiyor", "codex": "bilinmiyor", "agy": "bilinmiyor"})
+
+
 if __name__ == "__main__":
     unittest.main()
