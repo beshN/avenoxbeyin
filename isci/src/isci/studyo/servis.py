@@ -3,6 +3,9 @@
 Dosya yoluyla çalışır: python <py/isci>/studyo/servis.py
 stdin'den satır başına bir JSON istek okur, stdout'a yanıt/olay yazar (UTF-8).
 """
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,12 +14,179 @@ if _UST not in sys.path:
     sys.path.insert(0, _UST)
 
 from studyo import SURUM  # noqa: E402
-from studyo.protokol import Servis  # noqa: E402
+from studyo import anlik  # noqa: E402
+from studyo.protokol import HataYanit, Servis  # noqa: E402
 
 
-def yontemleri_kaydet(servis: Servis) -> None:
-    """Sonraki görevler yöntemlerini buraya ekler."""
+def _surum_satiri(metin) -> str | None:
+    for satir in str(metin or "").splitlines():
+        if satir.strip():
+            return satir.strip()
+    return None
+
+
+def _ortam_oku(kok: Path) -> dict:
+    """`isci_yonet.py kontrol --json` alt sürecinden model kurulum/sürüm/giriş bilgisi."""
+    from studyo.surec import isci_yonet
+    yonet = isci_yonet()
+    ortam = yonet.cocuk_ortami({"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "ISCI_YONET_HOME": str(kok)})
+    ek = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+    veri = {}
+    try:
+        r = subprocess.run([sys.executable, str(_UST + "/isci_yonet.py"), "kontrol", "--json"],
+                           stdin=subprocess.DEVNULL, capture_output=True, env=ortam, text=True,
+                           encoding="utf-8", errors="replace", timeout=180, **ek)
+        veri = json.loads(r.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        veri = {}
+    araclar = veri.get("araclar") if isinstance(veri, dict) else None
+    araclar = araclar if isinstance(araclar, dict) else {}
+    modeller = {}
+    for m in ("claude", "codex", "agy"):
+        bilgi = araclar.get(m) or {}
+        kurulu = bool(bilgi.get("yol"))
+        sorgular = bilgi.get("sorgular") or {}
+        giris = None
+        if kurulu and m == "codex" and "login status" in sorgular:
+            giris = "logged in" in str(sorgular["login status"]).lower()
+        modeller[m] = {"kurulu": kurulu, "surum": _surum_satiri(sorgular.get("--version")) if kurulu else None,
+                       "giris": giris}
+    try:
+        kasa = yonet._beyin_kasa()
+    except Exception:
+        kasa = None
+    return {"modeller": modeller, "kasa": kasa, "surum": SURUM}
+
+
+def _oturum_anlik(kok: Path, oturum: str):
+    """Oturum meta'sındaki son anlık görüntü (Task 8 tur başına `anlik` olarak yazar)."""
+    try:
+        meta = json.loads((kok / "studyo" / "oturumlar" / str(oturum) / "meta.json")
+                          .read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None, None
+    a = meta.get("anlik") if isinstance(meta, dict) else None
+    if isinstance(a, list):
+        a = a[-1] if a else None
+    return (meta.get("is") if isinstance(meta, dict) else None), (a if isinstance(a, dict) else None)
+
+
+def yontemleri_kaydet(servis: Servis, *, yonetici=None, yonetici_fabrikasi=None, depo=None, kok=None) -> None:
+    """Tüm yöntemleri bağlar. `yonetici` hazır bir OturumYoneticisi örneği; `yonetici_fabrikasi(yayinla, depo)`
+    ise yayınlayıcı (kota süzgeçli) hazır olunca çağrılır. İkisi de yoksa studyo.oturum yüklenir."""
+    from studyo import dosyalar
+    from studyo.isler import IsDeposu
+    from studyo.kota import Kota
+    if kok is None:
+        from studyo.surec import isci_yonet
+        kok = isci_yonet().KOK
+    kok = Path(kok)
+    depo = depo or IsDeposu(kok)
+    kota = Kota(kok)
+
+    ham_yayinla = servis.yayinla
+
+    def yayinla(olay: str, veri: dict) -> None:
+        if olay == "kota.guncellendi" and isinstance(veri, dict):
+            kota.guncelle(veri)
+        ham_yayinla(olay, veri)
+
+    servis.yayinla = yayinla  # sürücü kota olayları da Kota'ya düşsün
     servis.kaydet("servis.ping", lambda p: {"tamam": True})
+    servis.kaydet("ortam.oku", lambda p: _ortam_oku(kok))
+
+    def al(p: dict, *adlar):
+        eksik = [a for a in adlar if a not in p]
+        if eksik:
+            raise HataYanit("eksik_param", "Eksik parametre: " + ", ".join(eksik))
+        return [p[a] for a in adlar]
+
+    # --- işler
+    servis.kaydet("is.liste", lambda p: depo.liste())
+
+    def is_olustur(p):
+        alanlar = {k: v for k, v in p.items() if k != "beyin"}
+        is_ = depo.olustur(**alanlar)
+        if p.get("beyin"):
+            sonuc = depo.beyin_bagla(is_["kimlik"])
+            is_ = dict(depo.al(is_["kimlik"]), **({"uyari": is_["uyari"]} if is_.get("uyari") else {}))
+            if sonuc.get("durum") != "bagli":
+                is_["beyin_durum"] = sonuc
+        return is_
+
+    def is_guncelle(p):
+        kimlik, = al(p, "kimlik")
+        return depo.guncelle(kimlik, **{k: v for k, v in p.items() if k != "kimlik"})
+
+    servis.kaydet("is.olustur", is_olustur)
+    servis.kaydet("is.guncelle", is_guncelle)
+    servis.kaydet("is.kaldir", lambda p: depo.kaldir(al(p, "kimlik")[0]) or {"tamam": True})
+
+    # --- dosyalar
+    servis.kaydet("dosya.liste", lambda p: dosyalar.liste(depo.al(al(p, "is")[0]), p.get("alt") or ""))
+    servis.kaydet("dosya.oku", lambda p: dosyalar.oku(depo.al(al(p, "is")[0]), al(p, "yol")[0]))
+    servis.kaydet("cikti.kaydet", lambda p: dosyalar.cikti_kaydet(depo.al(al(p, "is")[0]), al(p, "yol")[0]))
+
+    # --- oturumlar
+    if yonetici is None:
+        if yonetici_fabrikasi is not None:
+            yonetici = yonetici_fabrikasi(yayinla, depo)
+        else:
+            try:
+                from studyo.oturum import OturumYoneticisi
+            except ModuleNotFoundError as e:
+                if e.name != "studyo.oturum":
+                    raise
+                OturumYoneticisi = None  # Task 8 henüz yok: oturum yöntemleri kaydedilmez
+            if OturumYoneticisi is not None:
+                yonetici = OturumYoneticisi(kok, depo, yayinla)
+    if yonetici is not None:
+        y = yonetici
+        servis.kaydet("oturum.liste", lambda p: y.liste(al(p, "is")[0]))
+
+        def oturum_ac(p):
+            is_, model = al(p, "is", "model")
+            return y.ac(is_, model, p.get("mod") or "onayli", p.get("oturum"))
+
+        servis.kaydet("oturum.ac", oturum_ac)
+        servis.kaydet("oturum.gonder", lambda p: y.gonder(*al(p, "oturum", "metin")))
+        servis.kaydet("oturum.durdur", lambda p: y.durdur(al(p, "oturum")[0]) or {"tamam": True})
+        servis.kaydet("oturum.mod", lambda p: y.mod(*al(p, "oturum", "mod")) or {"tamam": True})
+        servis.kaydet("oturum.model", lambda p: y.model(*al(p, "oturum", "model")) or {"tamam": True})
+        servis.kaydet("oturum.olaylar", lambda p: y.olaylar(al(p, "oturum")[0]))
+        servis.kaydet("oturum.kapat", lambda p: y.kapat(al(p, "oturum")[0]) or {"tamam": True})
+        servis.kaydet("onay.ver", lambda p: y.onay(*al(p, "oturum", "onay", "karar")))
+        servis.kapanista(y.hepsini_kapat)
+
+        def degisiklik_liste(p):
+            is_kimlik, a = _oturum_anlik(kok, al(p, "oturum")[0])
+            if not a:
+                return []
+            return anlik.degisiklikler(depo.al(is_kimlik)["klasor"], a)
+
+        def degisiklik_geri_al(p):
+            oturum, yol = al(p, "oturum", "yol")
+            is_kimlik, a = _oturum_anlik(kok, oturum)
+            if not a:
+                raise HataYanit("anlik_yok", "Bu oturumda geri alınacak anlık görüntü yok")
+            anlik.geri_al(depo.al(is_kimlik)["klasor"], a, yol)
+            return {"tamam": True}
+
+        servis.kaydet("degisiklik.liste", degisiklik_liste)
+        servis.kaydet("degisiklik.geri_al", degisiklik_geri_al)
+
+        def kota_oku(p):
+            tetikle = getattr(y, "kota_oku", None)
+            if callable(tetikle):
+                try:
+                    tetikle()
+                except Exception:
+                    pass  # canlı sorgu en iyi çaba; son bilinen değer döner
+            return kota.hepsi()
+    else:
+        def kota_oku(p):
+            return kota.hepsi()
+    servis.kaydet("kota.oku", kota_oku)
 
 
 def _utf8_yap() -> None:
