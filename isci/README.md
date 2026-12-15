@@ -133,6 +133,32 @@ fark, iptal/devam/incelet/uygula), **Yeni iş** (genel iş, ikinci görüş), **
 ajanları aktar, terminal komutu), **Ayarlar**. Her işi `isci --json` komutuna yaptırır; yani uygulamada
 yaptığın her şey komut satırında ve MCP'de de aynıdır. Derleme ve imza: [masaustu/README.md](masaustu/README.md).
 
+## Stüdyo (masaüstünde sohbet)
+
+Masaüstü uygulaması bir **iş** seçip o işin kuralları ve belleğiyle Claude, Codex ve Gemini (agy) ile
+Claude Code tarzı sohbet etmeni sağlar. Uygulama sürekli çalışan bir Python **oturum servisi** başlatır
+(`src/isci/studyo/`); servis her modele kendi resmi protokolüyle bağlanır (Claude `stream-json`, Codex
+`app-server`, agy `acp`), olayları ortak bir modele çevirir ve onay kapısını, modu, anlık görüntüyü ve
+kotayı yürütür. Yalnız resmi CLI'lar kullanılır; API anahtarı istenmez, kimlik dosyalarına dokunulmaz.
+
+- **İş türleri:** *Kod projesi* (var olan git klasörü; test komutu, izinli komutlar, Değişiklikler sekmesi
+  ve Geri al) ve *Üretim / çalışma alanı* (`referanslar`, `ciktilar`, `notlar` klasörleri; çıktılar
+  önizlenir, Codex ağ erişimi varsayılan kapalı). Beyin kasası varsa kurallar ve bellek Beyin projesinden
+  gelir (bağlanamazsa `.isci/Kurallar.md`).
+- **Modlar:** *Plan* (yalnız plan, dosya yazılmaz), *Onaylı* (her yazma/komut için onay kartı; "izin",
+  "oturum boyu", "red") ve *Otonom* (çalışma klasöründe onaysız düzenleme). Hiçbir modda
+  `--dangerously-skip-permissions`, `bypassPermissions` ya da `danger-full-access` kullanılmaz.
+- **Güvenlik ağı:** her tur başında anlık görüntü alınır; Değişiklikler sekmesi farkı gösterir, **Geri al**
+  dosyayı tur öncesine döndürür. Tur sürerken yazılan ikinci mesaj sıraya girer; servis çökerse Rust
+  yeniden başlatır ve sohbet "yarıda kaldı" diye işaretlenir, **Devam et** aynı model oturumunu sürdürür.
+- **Kota:** üst barda Claude, Codex ve Gemini (agy) göstergeleri. Gemini kotası okunamaz (agy başsız kipte
+  vermez), gösterge "?" kalır.
+
+**Sınırlar:** Codex `app-server` protokolü deneysel; CLI sürümü değişirse `isci kontrol` ile denetle.
+Doğrulanan sürümler: Claude Code 2.1.346, codex-cli 0.177.4, agy 1.5.30. 25 MB üstü dosyalar önizlenmez.
+Servis stdout'unda satır başına bir JSON konuşur; yöntemler `isler`, `oturum`, `onay`, `degisiklik`,
+`dosya`, `kota`, `ortam` öneklidir.
+
 ## Geliştirme
 
 ```bash
@@ -144,8 +170,8 @@ python3 araclar/esitle.py                      # extras/isci-yonet (Beyin paketi
 
 Klasörler: `src/isci/` çekirdek (`isci_yonet.py` CLI, `isci_mcp.py` MCP, `ajanlar.py` profil
 kütüphanesi, `aktar.py` yerel biçimler, `ajanlar/*.md` hazır ajanlar), `tests/`, `masaustu/` (Tauri:
-`ui/` arayüz, `src-tauri/` Rust), `araclar/` (simge, gömülü Python, eşitleme). CI:
-`.github/workflows/isci.yml` (üç işletim sisteminde testler; `isci-v*` etiketinde masaüstü paketleri).
+`ui/` arayüz, `src-tauri/` Rust), `src/isci/studyo/` Stüdyo oturum servisi, `araclar/` (simge, gömülü Python, eşitleme). CI:
+`.github/workflows/isci.yml` (üç işletim sisteminde testler; Linux'ta masaüstü `cargo test`; `isci-v*` etiketinde masaüstü paketleri).
 
 **Sınırlar:** işçi bayrakları Claude Code 2.1, Codex 0.177 ve Antigravity CLI 1.5 ile doğrulandı; CLI'lar
 değiştikçe `kontrol` ile denetle. Antigravity başsız kipte kota bilgisi vermez. Codex'in ajan dosyasında

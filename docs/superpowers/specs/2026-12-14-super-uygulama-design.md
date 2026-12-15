@@ -1,6 +1,6 @@
 # İşçi Stüdyo: tek masaüstü uygulaması (tasarım)
 
-Tarih: 2026-12-14 · Durum: taslak (inceleme sonrası), kullanıcı onayı bekliyor · Dal: `isci-yonet` (beshN/avenoxbeyin)
+Tarih: 2026-12-14 · Durum: Faz 1 uygulandı · Dal: `isci-yonet` (beshN/avenoxbeyin)
 
 ## 1. Amaç ve neden
 

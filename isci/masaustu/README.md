@@ -44,6 +44,25 @@ Windows ve macOS paketleri GitHub Actions'ta üretilir (`.github/workflows/isci.
 bir etiket gönder ya da Actions → "İşçi" → Run workflow (paketle). Sonuç taslak bir GitHub sürümüne ve iş
 akışı çıktılarına yüklenir.
 
+## Test
+
+```bash
+# Rust köprüsü (servis süreci yönetimi)
+cd isci/masaustu/src-tauri && cargo test
+
+# Arayüz duman testleri (yerel; CI'da çalışmaz). Playwright (chromium) gerekir; mock servise karşı:
+cd isci/masaustu
+node ui-test/duman.mjs           # kabuk, sol menü, kota, ayarlar
+node ui-test/duman_sohbet.mjs    # sohbet, onay kartı, kuyruk, markdown güvenliği
+node ui-test/duman_panel.mjs     # sağ panel, iş sihirbazı, değişiklikler, geri al
+
+# Arayüz ↔ GERÇEK servis: servis.py alt süreci + PATH'te sahte codex app-server (git ve python3 gerekir)
+node ui-test/gercek_servis.mjs
+```
+
+Python servisi: `cd isci && PYTHONPATH=src python3 -m unittest discover -s tests -p "test_studyo_*" -t .`.
+Ekran görüntüleri `ui-test/cikti/` altına düşer.
+
 ## İmza (isteğe bağlı)
 
 Depo secret'ları tanımlıysa tauri-action imzalar ve noter onayı alır:
@@ -59,6 +78,6 @@ Windows imzası için `bundle.windows.certificateThumbprint` ya da `signCommand`
 
 ## Güvenlik
 
-İçerik Güvenlik Politikası `default-src 'self'`: arayüz dış kaynak yüklemez. Arayüz yalnız dört komut
-çağırır (`isci`, `ortam`, `cli_kur`, `klasor_ac`) ve klasör seçiciyi kullanır (`dialog:allow-open`).
+İçerik Güvenlik Politikası `default-src 'self'`: arayüz dış kaynak yüklemez. Arayüz Tauri komutlarından yalnız `isci`, `ortam`, `cli_kur`, `klasor_ac` ile Stüdyo servisi köprüsünü
+(`servis_gonder` ve `servis-olay` olayı; satır başına bir JSON) çağırır ve klasör seçiciyi kullanır (`dialog:allow-open`).
 İşçi raporları ve farklar her zaman metin olarak (textContent) gösterilir; HTML olarak yorumlanmaz.

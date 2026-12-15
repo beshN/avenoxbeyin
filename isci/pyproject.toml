@@ -21,7 +21,7 @@ isci = "isci:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-packages = ["isci"]
+packages = ["isci", "isci.studyo"]
 
 [tool.setuptools.package-data]
 isci = ["*.json", "ajanlar/*.md"]
