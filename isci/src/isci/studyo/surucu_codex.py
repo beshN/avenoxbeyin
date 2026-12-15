@@ -1,5 +1,7 @@
 """Codex sürücüsü: `codex app-server` (JSON-RPC, stdio). ChatGPT aboneliğiyle giriş; API anahtarı yok."""
 import json
+import os
+import shlex
 import threading
 from typing import Any
 
@@ -39,6 +41,22 @@ def _pencere(p: Any) -> dict | None:
 def _kota_olayi(rate_limits: dict) -> dict:
     rl = rate_limits or {}
     return olaylar.kota("codex", bes_saat=_pencere(rl.get("primary")), haftalik=_pencere(rl.get("secondary")))
+
+
+_KABUKLAR = ("bash", "sh", "zsh", "dash")
+
+
+def _ic_komut(komut) -> str | None:
+    """codex komutu çoğunlukla `/bin/bash -lc '<komut>'` sarmalıdır; izin listesi iç komuta bakar."""
+    if not isinstance(komut, str) or not komut.strip():
+        return None
+    try:
+        parca = shlex.split(komut)
+    except ValueError:
+        return komut
+    if len(parca) == 3 and os.path.basename(parca[0]) in _KABUKLAR and parca[1] in ("-c", "-lc"):
+        return parca[2]
+    return komut
 
 
 def _hata_turu(hata: dict | None) -> str:
@@ -266,14 +284,17 @@ class CodexSurucu(Surucu):
         kimlik = str(rpc_id)
         with self._kilit:
             self._onaylar[kimlik] = (rpc_id, yontem, params)
+        komut, yollar = None, None
         if ad == "komut":
+            komut = _ic_komut(params.get("command"))
             ozet = params.get("command") or ""
         elif ad == "duzenle":
-            dosyalar = self._dosyalar.get(params.get("itemId"))
-            ozet = ", ".join(dosyalar) if dosyalar else (params.get("reason") or params.get("grantRoot") or "dosya değişikliği")
+            yollar = self._dosyalar.get(params.get("itemId"))
+            ozet = ", ".join(yollar) if yollar else (params.get("reason") or params.get("grantRoot") or "dosya değişikliği")
         else:
             ozet = params.get("reason") or "ek izin"
-        self.olay(olaylar.onay_iste(kimlik, ad, ozet, params, ["izin", "oturum_boyu", "red"]))
+        self.olay(olaylar.onay_iste(kimlik, ad, ozet, params, ["izin", "oturum_boyu", "red"],
+                                    komut=komut, yollar=yollar))
 
     def _ogeyi_isle(self, basladi: bool, oge: dict) -> None:
         tur = oge.get("type")

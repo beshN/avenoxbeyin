@@ -140,8 +140,10 @@ class AgyTest(unittest.TestCase):
         o = self.t.bekle(lambda o: o["tur"] == "onay_iste")
         self.assertEqual(o["kimlik"], "oz-1")
         self.assertEqual(o["ad"], "komut")
-        self.assertEqual(o["ozet"], "Selam yaz")
-        self.assertEqual(o["secenekler"], ["izin", "red"])
+        self.assertEqual(o["ozet"], "echo selam > merhaba.txt")  # toolSummary değil, komutun kendisi
+        self.assertEqual(o["komut"], "echo selam > merhaba.txt")
+        self.assertEqual(o["ayrinti"]["CommandLine"], "echo selam > merhaba.txt")
+        self.assertEqual(o["secenekler"], ["izin", "oturum_boyu", "red"])
         s.onay_cevapla("oz-1", "izin")
         self.t.bekle(lambda o: o["tur"] == "tur_bitti")
         cevap = [m for m in self.alinan() if "method" not in m and m.get("id") == "oz-1"][0]

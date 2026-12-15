@@ -12,10 +12,15 @@ _ARAC_ESLEME = {
     "edit_file": "duzenle", "replace_file_content": "duzenle", "read_file": "oku", "view_file": "oku",
     "search_web": "web", "read_url_content": "web", "grep_search": "ara", "find_by_name": "ara",
 }
-_KIND_ESLEME = {"execute": "komut", "edit": "duzenle", "read": "oku", "search": "ara", "fetch": "web"}
+# delete/move dosya değiştirir: Plan modunda kapı bunları da reddeder.
+_KIND_ESLEME = {"execute": "komut", "edit": "duzenle", "delete": "duzenle", "move": "duzenle", "read": "oku",
+                "search": "ara", "fetch": "web"}
 _ARAC_DURUM = {"in_progress": "basladi", "pending": "basladi", "completed": "bitti", "failed": "hata"}
 _BITIS_DURUM = {"end_turn": "tamam", "cancelled": "durduruldu"}
-_SECENEK_KIND = {"izin": ("allow_once",), "oturum_boyu": ("allow_always", "allow_once"), "red": ("reject_once",)}
+# allow_always'ın agy'deki kapsamı belirsiz: "oturum boyu" agy'ye tek seferlik izin olarak gider, önbelleği Stüdyo
+# (OturumYoneticisi) tutar.
+_SECENEK_KIND = {"izin": ("allow_once",), "oturum_boyu": ("allow_once",), "red": ("reject_once",)}
+_YOL_ALANLARI = ("AbsolutePath", "TargetFile", "FilePath", "SourcePath", "DestinationPath", "path")
 _ZAMAN = 30
 
 
@@ -23,13 +28,29 @@ def _arac_adi(ad, kind) -> str:
     return _ARAC_ESLEME.get(ad) or _KIND_ESLEME.get(kind) or "diger"
 
 
-def _arac_ozeti(c: dict) -> str:
+def _arac_girdisi(c: dict) -> dict:
     args = c.get("args") or c.get("rawInput") or {}
-    if isinstance(args, dict):
-        for k in ("toolSummary", "CommandLine", "AbsolutePath", "TargetFile", "Url", "Query"):
-            if args.get(k):
-                return str(args[k])
-    return str(c.get("title") or c.get("name") or "")
+    return args if isinstance(args, dict) else {}
+
+
+def _arac_ozeti(c: dict) -> str:
+    """Önce yapısal alanlar (komut satırı, yol, URL); modelin yazdığı `toolSummary` en son çaredir."""
+    args = _arac_girdisi(c)
+    for k in ("CommandLine", *_YOL_ALANLARI, "Url", "Query"):
+        if isinstance(args.get(k), str) and args[k]:
+            return args[k]
+    return str(c.get("title") or args.get("toolSummary") or c.get("name") or "")
+
+
+def _gizle_sozluk(deger):
+    gizle = isci_yonet().gizle
+    if isinstance(deger, str):
+        return gizle(deger)
+    if isinstance(deger, list):
+        return [_gizle_sozluk(d) for d in deger]
+    if isinstance(deger, dict):
+        return {k: _gizle_sozluk(v) for k, v in deger.items()}
+    return deger
 
 
 class AgySurucu(Surucu):
@@ -251,11 +272,14 @@ class AgySurucu(Surucu):
         with self._kilit:
             self._onaylar[kimlik] = (m["id"], secenekler)  # id gelen tipte saklanır
         kindler = {o.get("kind") for o in secenekler}
-        sec = [s for s, kn in (("izin", "allow_once"), ("oturum_boyu", "allow_always"), ("red", "reject_once"))
+        sec = [s for s, kn in (("izin", "allow_once"), ("oturum_boyu", "allow_once"), ("red", "reject_once"))
                if kn in kindler]
-        ayrinti = isci_yonet().gizle(json.dumps(c.get("args") or c.get("rawInput") or {}, ensure_ascii=False))
-        self.olay(olaylar.onay_iste(kimlik, _arac_adi(c.get("name"), c.get("kind")),
-                                    isci_yonet().gizle(_arac_ozeti(c)), ayrinti, sec))
+        args = _arac_girdisi(c)
+        ad = _arac_adi(c.get("name"), c.get("kind"))
+        komut = args.get("CommandLine") if ad == "komut" and isinstance(args.get("CommandLine"), str) else None
+        yollar = [args[k] for k in _YOL_ALANLARI if isinstance(args.get(k), str) and args[k]]
+        self.olay(olaylar.onay_iste(kimlik, ad, isci_yonet().gizle(_arac_ozeti(c)), _gizle_sozluk(args), sec,
+                                    komut=komut, yollar=yollar))
 
     def _bitti(self) -> None:
         """Süreç çıktı: bekleyen istekleri düşür, tur sürüyorsa hata bildir."""

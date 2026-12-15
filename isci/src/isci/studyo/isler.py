@@ -313,6 +313,15 @@ class IsDeposu:
             raise HataYanit("gecersiz_model", "Varsayılan model izinli modellerde olmalı")
         return izinli
 
+    @staticmethod
+    def _komutlar(test_komutu, izinli_komutlar) -> tuple:
+        """Onay kapısı bu alanları okur (sürücü okuyucu iş parçacığında): tür bozuk kayıt hiç yazılmaz."""
+        if not isinstance(test_komutu, str):
+            raise HataYanit("gecersiz_alan", "test_komutu bir metin olmalı")
+        if not isinstance(izinli_komutlar, list) or not all(isinstance(k, str) for k in izinli_komutlar):
+            raise HataYanit("gecersiz_alan", "izinli_komutlar metin listesi olmalı")
+        return test_komutu, list(izinli_komutlar)
+
     # -- yazma
     def olustur(self, *, ad, tur, klasor, varsayilan_model="claude", izinli_modeller=None, test_komutu="",
                 izinli_komutlar=None, codex_ag=False, kurallar=None) -> dict:
@@ -320,6 +329,8 @@ class IsDeposu:
         if tur not in TURLER:
             raise HataYanit("gecersiz_tur", f"Geçersiz iş türü: {tur}")
         izinli = self._modeller(varsayilan_model, izinli_modeller)
+        test_komutu, izinli_komutlar = self._komutlar(test_komutu or "", [] if izinli_komutlar is None
+                                                       else izinli_komutlar)
         if not isinstance(klasor, str) or not klasor.strip():
             raise HataYanit("klasor_yok", "Klasör verilmedi")
         yol = Path(klasor).expanduser()
@@ -343,8 +354,8 @@ class IsDeposu:
             "klasor": str(yol),
             "varsayilan_model": varsayilan_model,
             "izinli_modeller": izinli,
-            "test_komutu": str(test_komutu or ""),
-            "izinli_komutlar": [str(k) for k in (izinli_komutlar or [])],
+            "test_komutu": test_komutu,
+            "izinli_komutlar": izinli_komutlar,
             "codex_ag": bool(codex_ag),
             "beyin": None,
             "olusturma": _simdi(),
@@ -375,6 +386,9 @@ class IsDeposu:
                     yeni.update(alanlar)
                     yeni["ad"] = self._ad(yeni["ad"])
                     yeni["izinli_modeller"] = self._modeller(yeni["varsayilan_model"], yeni["izinli_modeller"])
+                    if "test_komutu" in alanlar or "izinli_komutlar" in alanlar:
+                        yeni["test_komutu"], yeni["izinli_komutlar"] = self._komutlar(
+                            yeni.get("test_komutu", ""), yeni.get("izinli_komutlar", []))
                     i.clear()
                     i.update(yeni)
                     self._yaz(isler)

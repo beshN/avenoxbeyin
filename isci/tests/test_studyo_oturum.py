@@ -144,11 +144,11 @@ class OturumTesti(unittest.TestCase):
     def test_oturum_boyu_izin(self):
         o = self.ac()
         self.y.gonder(o, "x")
-        self.olay_gonder(olaylar.onay_iste("k1", "duzenle", "a.py", {}, ["izin", "oturum_boyu", "red"]))
+        self.olay_gonder(olaylar.onay_iste("k1", "duzenle", "a.py", {"file_path": "a.py"}, ["izin", "oturum_boyu", "red"]))
         self.assertEqual(self.y.onay(o, "k1", "oturum_boyu"), {"durum": "gonderildi"})
-        self.olay_gonder(olaylar.onay_iste("k2", "duzenle", "a.py", {}, ["izin", "oturum_boyu", "red"]))
+        self.olay_gonder(olaylar.onay_iste("k2", "duzenle", "a.py", {"file_path": "a.py"}, ["izin", "oturum_boyu", "red"]))
         self.assertEqual(self.surucu().cevaplar, [("k1", "oturum_boyu"), ("k2", "izin")])
-        self.olay_gonder(olaylar.onay_iste("k3", "duzenle", "b.py", {}, ["izin", "oturum_boyu", "red"]))
+        self.olay_gonder(olaylar.onay_iste("k3", "duzenle", "b.py", {"file_path": "b.py"}, ["izin", "oturum_boyu", "red"]))
         self.assertEqual(len(self.kullaniciya()), 2)
 
     def test_otonom_izinli_komut(self):

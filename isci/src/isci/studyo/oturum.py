@@ -3,6 +3,8 @@
 Kayıt: <KOK>/studyo/oturumlar/<oturum>/{meta.json, olaylar.jsonl}
 """
 import json
+import os
+import shlex
 import sys
 import threading
 import time
@@ -18,8 +20,17 @@ from studyo.surec import isci_yonet
 from studyo.surucu import MODLAR, MODELLER, SurucuHatasi, surucu_olustur
 
 YAZMA_ARACLARI = ("yaz", "duzenle", "komut")
+OKUMA_ARACLARI = ("oku", "ara", "web")
 SALT_OKUR = ("ls", "cat", "pwd", "git status", "git diff", "git log", "grep", "rg", "find")
-YASAK_KARAKTER = set(";&|`$<>\n\r")
+# ( ) : PowerShell alt ifadesi `ls (Remove-Item …)`; geri kalanı kabuk birleştirme/yönlendirme/genişletme.
+YASAK_KARAKTER = set(";&|`$<>()\n\r")
+# Salt okur görünen programların yan etkili (yazan, komut çalıştıran) argümanları.
+YASAK_BAYRAK = {
+    "find": ("-exec", "-execdir", "-delete", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"),
+    "rg": ("--pre", "--pre-glob", "--hostname-bin"),
+    "git": ("--output", "-o", "--ext-diff", "--textconv", "--exec", "--upload-pack", "--receive-pack"),
+}
+YOL_ALANLARI = ("file_path", "notebook_path", "path", "AbsolutePath", "TargetFile")
 OZET_MESAJ_SAYISI = 20
 
 
@@ -38,17 +49,52 @@ def _gizle_hepsi(deger):
     return deger
 
 
+def _yan_etkili(komut: str) -> bool:
+    try:
+        parca = shlex.split(komut)
+    except ValueError:
+        return True  # kapanmamış tırnak: güvenli ayrıştırılamaz
+    if not parca:
+        return True
+    program = os.path.basename(parca[0].replace("\\", "/")).lower().removesuffix(".exe")
+    yasak = YASAK_BAYRAK.get(program, ())
+    return any(p == b or p.startswith(b + "=") for p in parca[1:] for b in yasak)
+
+
 def _komut_izinli(komut: str, onekler: list) -> bool:
-    komut = (komut or "").strip()
-    if not komut or any(c in YASAK_KARAKTER for c in komut):
+    komut = (komut or "").strip() if isinstance(komut, str) else ""
+    if not komut or any(c in YASAK_KARAKTER for c in komut) or _yan_etkili(komut):
         return False
     for onek in onekler:
-        onek = (onek or "").strip()
+        onek = onek.strip() if isinstance(onek, str) else ""
         if not onek:
             continue
         if komut == onek or komut.startswith(onek + " "):
             return True
     return False
+
+
+def _onay_komutu(olay: dict) -> str | None:
+    """Onaylanacak tam komut: yalnız yapısal alandan (sürücünün `komut`u ya da girdi sözlüğü). Özete düşülmez."""
+    k = olay.get("komut")
+    if isinstance(k, str) and k.strip():
+        return k
+    a = olay.get("ayrinti")
+    if isinstance(a, dict):
+        for alan in ("command", "CommandLine"):
+            if isinstance(a.get(alan), str) and a[alan].strip():
+                return a[alan]
+    return None
+
+
+def _onay_yollari(olay: dict) -> list:
+    y = olay.get("yollar")
+    if isinstance(y, list):
+        return [p for p in y if isinstance(p, str) and p]
+    a = olay.get("ayrinti")
+    if isinstance(a, dict):
+        return [a[k] for k in YOL_ALANLARI if isinstance(a.get(k), str) and a[k]]
+    return []
 
 
 class _Oturum:
@@ -57,7 +103,7 @@ class _Oturum:
         self.is_ = is_
         self.surucu = None
         self.kuyruk: list = []
-        self.bekleyen: dict = {}      # onay kimliği -> (ad, ozet)
+        self.bekleyen: dict = {}      # onay kimliği -> oturum boyu anahtarı | None
         self.boyu_izinli: set = set()
         self.hata_goruldu = False
         self.model = None
@@ -285,6 +331,7 @@ class OturumYoneticisi:
         with self._kilit:
             o.kuyruk.clear()
             o.bekleyen.clear()
+            o.boyu_izinli.clear()  # izinler önceki modele verildi
             onceki = meta["model"]
             meta.update(model=model, model_oturumu=None, durum="bos")
             self._meta_yaz(meta)
@@ -296,11 +343,11 @@ class OturumYoneticisi:
     def onay(self, oturum: str, onay: str, karar: str) -> dict:
         o = self._al(oturum)
         with self._kilit:
-            bilgi = o.bekleyen.pop(onay, None)
-            if bilgi is None:
+            if onay not in o.bekleyen:
                 return {"durum": "zaten_cevaplandi"}
-            if karar == "oturum_boyu":
-                o.boyu_izinli.add(bilgi)
+            anahtar = o.bekleyen.pop(onay)
+            if karar == "oturum_boyu" and anahtar is not None:
+                o.boyu_izinli.add(anahtar)
         o.surucu.onay_cevapla(onay, karar)
         self._kaydet(oturum, {"tur": "onay_cevap", "kimlik": onay, "karar": karar}, yayinla=False)
         return {"durum": "gonderildi"}
@@ -468,12 +515,26 @@ class OturumYoneticisi:
         if sonraki is not None and o.surucu is not None:
             self._tur_baslat(o, sonraki)
 
+    def _boyu_anahtari(self, o: _Oturum, olay: dict):
+        """Oturum boyu iznin anahtarı: tam komut ya da araç + çözülmüş mutlak yollar. Model yazımı metin değil.
+        Yapısal girdi yoksa None: izin önbelleğe alınmaz."""
+        ad = olay.get("ad")
+        if ad == "komut":
+            komut = _onay_komutu(olay)
+            return ("komut", komut.strip()) if komut else None
+        yollar = _onay_yollari(olay)
+        if not yollar:
+            return None
+        taban = o.cwd or o.is_["klasor"]
+        return (ad, tuple(sorted(os.path.realpath(os.path.join(taban, y)) for y in yollar)))
+
     def _onay_kapisi(self, o: _Oturum, olay: dict) -> None:
         meta = self._meta_oku(o.kimlik)
-        mod, ad, ozet = meta["mod"], olay["ad"], olay["ozet"]
+        mod, ad = meta["mod"], olay["ad"]
+        anahtar = self._boyu_anahtari(o, olay)
         karar = None
-        if mod == "plan" and ad in YAZMA_ARACLARI:
-            karar = "red"
+        if mod == "plan" and (ad in YAZMA_ARACLARI or (o.model == "agy" and ad not in OKUMA_ARACLARI)):
+            karar = "red"  # agy'nin plan modu salt okur değil: okuma dışı her araç reddedilir
         else:
             for kural in list(self._onay_kurallari):
                 try:
@@ -486,22 +547,23 @@ class OturumYoneticisi:
                     break
         if karar is not None:
             pass
-        elif (ad, ozet) in o.boyu_izinli:
+        elif anahtar is not None and anahtar in o.boyu_izinli:
             karar = "izin"
         elif mod == "otonom" and ad == "komut":
-            ayrinti = olay.get("ayrinti")
-            komut = ayrinti.get("command") if isinstance(ayrinti, dict) and ayrinti.get("command") else ozet
-            onekler = list(o.is_.get("izinli_komutlar") or []) + list(SALT_OKUR)
-            if o.is_.get("test_komutu"):
+            komut = _onay_komutu(olay)
+            izinli = o.is_.get("izinli_komutlar")
+            onekler = [k for k in (izinli if isinstance(izinli, list) else []) if isinstance(k, str)]
+            onekler += list(SALT_OKUR)
+            if isinstance(o.is_.get("test_komutu"), str) and o.is_["test_komutu"]:
                 onekler.append(o.is_["test_komutu"])
-            if _komut_izinli(str(komut), onekler):
+            if komut is not None and _komut_izinli(komut, onekler):
                 karar = "izin"
         if karar is not None:
             self._kaydet(o.kimlik, {**olay, "onay_otomatik": karar}, yayinla=False)
             o.surucu.onay_cevapla(olay["kimlik"], karar)
             return
         with self._kilit:
-            o.bekleyen[olay["kimlik"]] = (ad, ozet)
+            o.bekleyen[olay["kimlik"]] = anahtar
         self._kaydet(o.kimlik, olay)
 
     # -- eklenti kancaları ----------------------------------------------------

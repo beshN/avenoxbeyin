@@ -53,11 +53,18 @@ def arac(kimlik, ad, ozet, durum, girdi=None, cikti=None, dosyalar=None) -> dict
             "girdi": girdi, "cikti": cikti, "dosyalar": list(dosyalar) if dosyalar else []}
 
 
-def onay_iste(kimlik, ad, ozet, ayrinti, secenekler) -> dict:
+def onay_iste(kimlik, ad, ozet, ayrinti, secenekler, *, komut=None, yollar=None) -> dict:
+    """`komut` / `yollar`: sürücünün yapısal girdiden çıkardığı tam komut dizesi ve dosya yolları. Onay kapısı
+    (izin listesi, oturum boyu izin) yalnız bunlara bakar; model yazımı `ozet`e asla güvenmez."""
     for s in secenekler:
         _secim(s, ONAY_SECENEKLERI, "secenek")
-    return {"tur": "onay_iste", "kimlik": kimlik, "ad": ad, "ozet": ozet, "ayrinti": ayrinti,
+    olay = {"tur": "onay_iste", "kimlik": kimlik, "ad": ad, "ozet": ozet, "ayrinti": ayrinti,
             "secenekler": list(secenekler)}
+    if komut is not None:
+        olay["komut"] = komut
+    if yollar:
+        olay["yollar"] = [str(y) for y in yollar]
+    return olay
 
 
 def kota(model, bes_saat=None, haftalik=None) -> dict:

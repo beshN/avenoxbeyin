@@ -167,9 +167,13 @@ class ClaudeSurucu(Surucu):
         girdi = r.get("input") if isinstance(r.get("input"), dict) else {}
         with self._kilit:
             self._bekleyen[kimlik] = girdi
-        ozet = r.get("description") or r.get("tool_name") or ""
-        self.olay(olaylar.onay_iste(kimlik, arac_adi(r.get("tool_name", "")), ozet, girdi,
-                                    ["izin", "oturum_boyu", "red"]))
+        ad = arac_adi(r.get("tool_name", ""))
+        komut = girdi.get("command") if ad == "komut" and isinstance(girdi.get("command"), str) else None
+        yollar = [girdi[k] for k in ("file_path", "notebook_path") if isinstance(girdi.get(k), str) and girdi[k]]
+        # Özet onaylanan şeyi göstersin: komut ya da yol; modelin `description`ı yalnız son çare.
+        ozet = komut or (yollar[0] if yollar else None) or r.get("description") or r.get("tool_name") or ""
+        self.olay(olaylar.onay_iste(kimlik, ad, ozet, girdi, ["izin", "oturum_boyu", "red"],
+                                    komut=komut, yollar=yollar))
 
     def _kota(self, bilgi: dict) -> None:
         p = bilgi.get("unifiedWindows") or {}
