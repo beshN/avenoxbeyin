@@ -248,10 +248,11 @@ class I9GoreliYollar(YasamTabani):
         o = self.y.ac(self.is_["kimlik"], "claude")["kimlik"]
         s = SahteSurucu.ornekler[-1]
         ic = str(self.klasor / "alt" / "a.txt")
-        s.olay(olaylar.arac("t1", "yaz", ic, "bitti", girdi={"file_path": ic}, dosyalar=[ic, "/etc/hosts"]))
+        dis = str(Path("/etc/hosts").resolve())  # Windows'ta sürücü harfli mutlak yol olur
+        s.olay(olaylar.arac("t1", "yaz", ic, "bitti", girdi={"file_path": ic}, dosyalar=[ic, dis]))
         e = self.yayinlanan("arac")[-1]
-        self.assertEqual(e["dosyalar"], ["alt/a.txt", "/etc/hosts"])
-        self.assertEqual(e["klasor_disi"], ["/etc/hosts"])
+        self.assertEqual(e["dosyalar"], ["alt/a.txt", dis])
+        self.assertEqual(e["klasor_disi"], [dis])
         self.assertEqual(e["ozet"], "alt/a.txt")
         self.assertEqual(e["girdi"], {"file_path": ic})
         self.assertEqual(self.gunluk(o)[-1]["dosyalar"], ["alt/a.txt", "/etc/hosts"])
