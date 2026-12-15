@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from studyo.isler import _isci_dislat, _isci_yonet, _proje_kaynagi
+from studyo.isler import _isci_dislat, _isci_yonet, _proje_kaynagi, lf_atomik_yaz
 from studyo.protokol import HataYanit
 
 BELLEK_DOSYASI = "Bellek.md"
@@ -375,7 +375,7 @@ class YerelBellek(BellekDeposu):
         yol = self._yol(kaynak)
         try:
             yol.parent.mkdir(parents=True, exist_ok=True)
-            _isci_yonet()._atomik_yaz(yol, icerik)
+            lf_atomik_yaz(yol, icerik)
             if self.kod_isi:
                 _isci_dislat(self.klasor)
         except OSError as e:

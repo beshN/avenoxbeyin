@@ -91,7 +91,7 @@ def _oturum_karti(is_: dict, meta: dict, yeni: str, ozet: str) -> dict:
             uyari = f"Beyin'e yazılamadı, yerel kayda yazıldı ({e})"
     yol = Path(is_["klasor"]) / ".isci" / "bellek" / f"oturum-{yeni}.md"
     yol.parent.mkdir(parents=True, exist_ok=True)
-    isler._isci_yonet()._atomik_yaz(yol, metin)
+    isler.lf_atomik_yaz(yol, metin)
     if is_.get("tur") == "kod":
         isler._isci_dislat(Path(is_["klasor"]))
     sonuc = {"yer": "yerel", "yol": str(yol)}

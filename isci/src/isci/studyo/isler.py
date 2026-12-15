@@ -4,6 +4,7 @@ Depo: <KOK>/studyo/isler.json  {"surum": 1, "isler": [Is, ...]}
 """
 import importlib.util
 import json
+import time
 import os
 import shlex
 import subprocess
@@ -85,11 +86,30 @@ def _isci_dislat(klasor: Path) -> None:
         pass
 
 
+def lf_atomik_yaz(yol, metin: str) -> None:
+    """isci_yonet._atomik_yaz gibi, ama satır sonlarını çevirmez: Windows'ta da LF yazar.
+    Okuma tarafı ham bayttan sha256 hesapladığı için yazılan ile okunan aynı olmalı."""
+    yol = Path(yol)
+    gecici = yol.with_name(f".{yol.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+    gecici.write_bytes(metin.encode("utf-8"))
+    for _ in range(20):
+        try:
+            os.replace(gecici, yol)
+            return
+        except PermissionError:  # Windows: hedefi o an açık tutan bir okuyucu var
+            time.sleep(0.05)
+    try:
+        os.replace(gecici, yol)
+    except OSError:
+        gecici.unlink(missing_ok=True)
+        raise
+
+
 def _yerel_kural_yaz(is_: dict, metin: str) -> Path:
     klasor = Path(is_["klasor"])
     yol = klasor / KURAL_YOLU
     yol.parent.mkdir(parents=True, exist_ok=True)
-    _isci_yonet()._atomik_yaz(yol, metin)
+    lf_atomik_yaz(yol, metin)
     if is_.get("tur") == "kod":
         _isci_dislat(klasor)
     return yol
@@ -281,7 +301,7 @@ class IsDeposu:
     def _yaz(self, isler: list) -> None:
         self._yol.parent.mkdir(parents=True, exist_ok=True)
         metin = json.dumps({"surum": 1, "isler": isler}, ensure_ascii=False, indent=2)
-        _isci_yonet()._atomik_yaz(self._yol, metin)
+        lf_atomik_yaz(self._yol, metin)
 
     # -- sorgu
     def liste(self) -> list:
