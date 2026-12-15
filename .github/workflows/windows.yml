@@ -1,9 +1,9 @@
 name: windows
 
+# Gizli depoda Actions dakikası/ödeme limitine takılmamak için otomatik tetikleyiciler kapalı;
+# yalnız elle (Actions → Run workflow). Yerel test/paket: isci/araclar/paketle.sh, paketle.ps1
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   # Hizli ve belirleyici olanlar. Portun dogru oldugunu bunlar soyler ve

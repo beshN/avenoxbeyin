@@ -1,19 +1,8 @@
 name: Verified V3 release package
 
+# Gizli depoda Actions dakikası/ödeme limitine takılmamak için otomatik tetikleyiciler kapalı;
+# yalnız elle (Actions → Run workflow). Yerel test/paket: isci/araclar/paketle.sh, paketle.ps1
 on:
-  pull_request:
-    paths:
-      - 'VERSION'
-      - 'scripts/*v3*.py'
-      - 'scripts/setup_v3_poppler.ps1'
-      - 'scripts/download_v3_release_baselines.sh'
-      - 'scripts/beyin_entry.py'
-      - 'template/.claude/scripts/beyin_v3*.py'
-      - 'template/.claude/hermes-compat/**'
-      - 'template/.agents/skills/**'
-      - 'tests/v3_*.py'
-      - 'tests/release_baseline_download_test.py'
-      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       publish:

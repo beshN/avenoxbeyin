@@ -1,11 +1,9 @@
 name: Windows npm client launcher
 
+# Gizli depoda Actions dakikası/ödeme limitine takılmamak için otomatik tetikleyiciler kapalı;
+# yalnız elle (Actions → Run workflow). Yerel test/paket: isci/araclar/paketle.sh, paketle.ps1
 on:
-  pull_request:
-    paths:
-      - 'template/.claude/scripts/beyin_v3_user_launcher.py'
-      - 'tests/v3_user_launcher_test.py'
-      - '.github/workflows/launcher-windows.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

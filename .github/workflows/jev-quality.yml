@@ -1,23 +1,9 @@
 name: Jev decision quality evidence
 
+# Gizli depoda Actions dakikası/ödeme limitine takılmamak için otomatik tetikleyiciler kapalı;
+# yalnız elle (Actions → Run workflow). Yerel test/paket: isci/araclar/paketle.sh, paketle.ps1
 on:
-  push:
-    branches: ['codex/jev-decision-quality']
-    paths:
-      - 'template/.claude/scripts/beyin_v3*.py'
-      - 'scripts/*v3*.py'
-      - 'template/.agents/skills/**'
-      - 'tests/v3_*.py'
-      - 'tests/fixtures/v3/decision_quality*'
-      - '.github/workflows/jev-quality.yml'
-  pull_request:
-    paths:
-      - 'template/.claude/scripts/beyin_v3*.py'
-      - 'scripts/*v3*.py'
-      - 'template/.agents/skills/**'
-      - 'tests/v3_*.py'
-      - 'tests/fixtures/v3/decision_quality*'
-      - '.github/workflows/jev-quality.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

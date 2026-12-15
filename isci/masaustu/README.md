@@ -25,6 +25,23 @@ atlanır). macOS'ta Finder'dan açılan uygulamalar kabuk PATH'ini görmez: uygu
 (`$SHELL -lc`), Homebrew, `~/.local/bin`, npm/volta/bun ve en yeni nvm klasörünü ekler; böylece `claude`,
 `codex`, `agy` bulunur.
 
+## Kendi bilgisayarında paketleme (GitHub Actions gerekmez)
+
+Gizli depoda GitHub Actions dakikası ücretlidir; bu yüzden iş akışları yalnız elle çalışır. Paketi kendi
+bilgisayarında tek komutla derle:
+
+```bash
+bash isci/araclar/paketle.sh            # macOS / Linux (depo kökünden)
+bash isci/araclar/paketle.sh --test     # önce testleri de çalıştır
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File isci\araclar\paketle.ps1          # Windows
+```
+
+Sonuç `isci/masaustu/src-tauri/target/release/bundle/` altında (Windows: `.msi`/`-setup.exe`, macOS: `.dmg`).
+Gerekenler: Node.js 18+, Rust (rustup), Python 3.10+, git; Windows'ta Visual Studio Build Tools (C++).
+
 ## Derleme
 
 ```bash

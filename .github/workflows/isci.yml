@@ -5,13 +5,9 @@ name: İşçi (CLI testleri ve masaüstü paketleri)
 # Masaüstü paketleri: `isci-v*` etiketinde (taslak GitHub sürümü oluşturur) ya da elle (workflow_dispatch);
 # Windows (.msi + .exe), macOS (arm64 ve Intel .dmg), Linux (.deb + .AppImage). İmza anahtarı secret'ları
 # tanımlıysa imzalanır, değilse imzasız paket üretilir (bkz. isci/masaustu/README.md).
+# Gizli depoda Actions dakikası/ödeme limitine takılmamak için otomatik tetikleyiciler kapalı;
+# yalnız elle (Actions → Run workflow). Yerel test/paket: isci/araclar/paketle.sh, paketle.ps1
 on:
-  push:
-    branches: ['**']
-    tags: ['isci-v*']
-    paths: ['isci/**', '.github/workflows/isci.yml']
-  pull_request:
-    paths: ['isci/**', '.github/workflows/isci.yml']
   workflow_dispatch:
     inputs:
       paketle:
