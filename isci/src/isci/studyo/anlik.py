@@ -1,0 +1,222 @@
+"""Tur başı anlık görüntü: değişiklik listesi ve dosya başına geri al.
+
+Git deposunda anlık, `git stash create` ile üretilen (ya da HEAD) commit kimliğidir; çalışma ağacı ve
+index değişmez. Git yoksa yalnız `kopyala(...)` ile eklenen dosyaların kopyası tutulur.
+"""
+import difflib
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from studyo.protokol import HataYanit
+
+DIFF_SINIRI = 200 * 1024
+BOS_AGAC = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+_MANIFEST = "manifest.json"
+_YONET = None
+
+
+def _yonet():
+    """isci_yonet.py'yi (studyo/surec.py gelene dek) bir kez yükler."""
+    global _YONET
+    if _YONET is None:
+        mevcut = sys.modules.get("isci_yonet")
+        if mevcut is None:
+            yol = Path(__file__).resolve().parents[1] / "isci_yonet.py"
+            spec = importlib.util.spec_from_file_location("isci_yonet", yol)
+            mevcut = importlib.util.module_from_spec(spec)
+            sys.modules["isci_yonet"] = mevcut
+            spec.loader.exec_module(mevcut)
+        _YONET = mevcut
+    return _YONET
+
+
+def _git(klasor, *args, girdi=None):
+    """(cikis_kodu, bayt cikti). Git yoksa/başlamazsa (None, b'')."""
+    y = _yonet()
+    git = y.arac_yolu("git")
+    if not git:
+        return None, b""
+    ek = {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    bayrak = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    try:
+        r = subprocess.run([git, "-C", str(klasor), "-c", "core.quotepath=false", *args], input=girdi,
+                           capture_output=True, env=y.cocuk_ortami(ek), timeout=120, **bayrak)
+    except (OSError, subprocess.TimeoutExpired):
+        return None, b""
+    return r.returncode, r.stdout
+
+
+def _metin(b: bytes) -> str:
+    return b.decode("utf-8", errors="replace")
+
+
+def _git_mi(klasor) -> bool:
+    kod, cikti = _git(klasor, "rev-parse", "--is-inside-work-tree")
+    return kod == 0 and cikti.strip() == b"true"
+
+
+def _izlenmeyen(klasor) -> list:
+    kod, cikti = _git(klasor, "ls-files", "--others", "--exclude-standard", "-z")
+    if kod != 0:
+        return []
+    return [_metin(p) for p in cikti.split(b"\0") if p]
+
+
+def _goreli(klasor, yol) -> str:
+    """Yolu klasöre göre POSIX göreli yola çevirir; klasör dışına çıkarsa HataYanit."""
+    kok = Path(os.path.realpath(klasor))
+    p = Path(str(yol))
+    aday = p if p.is_absolute() else kok / p
+    # realpath yoksa da çalışır; sembolik bağ kaçışlarını da yakalar.
+    cozulen = Path(os.path.realpath(aday))
+    try:
+        rel = cozulen.relative_to(kok)
+    except ValueError:
+        raise HataYanit("gecersiz_yol", f"Yol klasörün dışında: {yol}") from None
+    if not rel.parts:
+        raise HataYanit("gecersiz_yol", "Yol bir dosya olmalı")
+    return rel.as_posix()
+
+
+def al(klasor: str) -> dict:
+    if _git_mi(klasor):
+        kod, cikti = _git(klasor, "stash", "create")
+        sha = _metin(cikti).strip() if kod == 0 else ""
+        if not sha:
+            kod, cikti = _git(klasor, "rev-parse", "--verify", "-q", "HEAD")
+            sha = _metin(cikti).strip() if kod == 0 else ""
+        if not sha:
+            sha = BOS_AGAC  # henüz commit yok: boş ağaca göre karşılaştır
+        return {"tur": "git", "taban": sha, "izlenmeyen": _izlenmeyen(klasor)}
+    kimlik = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+    dizin = _yonet().KOK / "studyo" / "anlik" / kimlik
+    (dizin / "dosya").mkdir(parents=True, exist_ok=True)
+    (dizin / _MANIFEST).write_text("{}", encoding="utf-8")
+    return {"tur": "kopya", "dizin": str(dizin), "klasor": str(klasor)}
+
+
+# ---------------------------------------------------------------- kopya türü
+
+def _manifest(anlik) -> dict:
+    try:
+        return json.loads((Path(anlik["dizin"]) / _MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def kopyala(anlik: dict, yol: str) -> None:
+    if anlik.get("tur") != "kopya":
+        return
+    klasor = anlik["klasor"]
+    rel = _goreli(klasor, yol)
+    manifest = _manifest(anlik)
+    if rel in manifest:
+        return  # ilk kopya tur başındaki hâlidir
+    kaynak = Path(klasor) / rel
+    if kaynak.is_file():
+        hedef = Path(anlik["dizin"]) / "dosya" / rel
+        hedef.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(kaynak, hedef)
+        manifest[rel] = "var"
+    elif not kaynak.exists():
+        manifest[rel] = "yok"
+    else:
+        return
+    (Path(anlik["dizin"]) / _MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def _birlesik_fark(rel, eski: bytes, yeni: bytes) -> str:
+    if b"\0" in eski[:8192] or b"\0" in yeni[:8192]:
+        return f"Binary files a/{rel} and b/{rel} differ\n"
+    a = _metin(eski).splitlines(keepends=True)
+    b = _metin(yeni).splitlines(keepends=True)
+    return "".join(difflib.unified_diff(a, b, f"a/{rel}", f"b/{rel}"))
+
+
+def _kes(diff: str) -> dict:
+    if len(diff.encode("utf-8")) > DIFF_SINIRI:
+        return {"diff": diff.encode("utf-8")[:DIFF_SINIRI].decode("utf-8", errors="ignore"), "kesildi": True}
+    return {"diff": diff}
+
+
+def _kopya_degisiklikler(klasor, anlik) -> list:
+    sonuc = []
+    for rel, durum in sorted(_manifest(anlik).items()):
+        simdiki = Path(klasor) / rel
+        var_mi = simdiki.is_file()
+        eski_yol = Path(anlik["dizin"]) / "dosya" / rel
+        if durum == "yok":
+            if var_mi:
+                sonuc.append({"yol": rel, "durum": "yeni", **_kes(_birlesik_fark(rel, b"", simdiki.read_bytes()))})
+        elif not var_mi:
+            sonuc.append({"yol": rel, "durum": "silindi", **_kes(_birlesik_fark(rel, eski_yol.read_bytes(), b""))})
+        else:
+            eski, yeni = eski_yol.read_bytes(), simdiki.read_bytes()
+            if eski != yeni:
+                sonuc.append({"yol": rel, "durum": "degisti", **_kes(_birlesik_fark(rel, eski, yeni))})
+    return sonuc
+
+
+# ---------------------------------------------------------------- git türü
+
+def _git_diff(klasor, taban, rel) -> dict:
+    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-renames", taban, "--", rel)
+    return _kes(_metin(cikti) if kod in (0, 1) else "")
+
+
+def _yeni_diff(klasor, rel) -> dict:
+    # Yeni dosya: /dev/null'a karşı fark (çıkış kodu 1 = fark var).
+    kod, cikti = _git(klasor, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", os.devnull, rel)
+    return _kes(_metin(cikti) if kod in (0, 1) else "")
+
+
+def degisiklikler(klasor: str, anlik: dict) -> list:
+    if anlik.get("tur") == "kopya":
+        return _kopya_degisiklikler(klasor, anlik)
+    taban = anlik["taban"]
+    onceki = set(anlik.get("izlenmeyen") or [])
+    sonuc = {}
+    kod, cikti = _git(klasor, "diff", "--name-status", "-z", "--no-renames", taban)
+    if kod == 0:
+        parcalar = [_metin(p) for p in cikti.split(b"\0")]
+        for i in range(0, len(parcalar) - 1, 2):
+            durum, rel = parcalar[i], parcalar[i + 1]
+            ad = {"A": "yeni", "D": "silindi"}.get(durum[:1], "degisti")
+            sonuc[rel] = {"yol": rel, "durum": ad, **_git_diff(klasor, taban, rel)}
+    for rel in _izlenmeyen(klasor):
+        if rel in onceki or rel in sonuc:
+            continue
+        sonuc[rel] = {"yol": rel, "durum": "yeni", **_yeni_diff(klasor, rel)}
+    return [sonuc[k] for k in sorted(sonuc)]
+
+
+def geri_al(klasor: str, anlik: dict, yol: str) -> None:
+    rel = _goreli(klasor, yol)
+    hedef = Path(klasor) / rel
+    if anlik.get("tur") == "kopya":
+        durum = _manifest(anlik).get(rel)
+        if durum == "var":
+            hedef.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(Path(anlik["dizin"]) / "dosya" / rel, hedef)
+        elif durum == "yok" and hedef.is_file():
+            hedef.unlink()
+        return
+    taban = anlik["taban"]
+    kod, _ = _git(klasor, "cat-file", "-e", f"{taban}:{rel}")
+    if kod == 0:
+        kod, _ = _git(klasor, "restore", f"--source={taban}", "--worktree", "--", rel)
+        if kod != 0:
+            raise HataYanit("geri_al_basarisiz", f"Geri alınamadı: {rel}")
+        return
+    if rel in set(anlik.get("izlenmeyen") or []):
+        return  # tur başında zaten izlenmeyen kullanıcı dosyası: dokunma
+    if hedef.is_file() or hedef.is_symlink():
+        hedef.unlink()
+    _git(klasor, "rm", "--cached", "-q", "--ignore-unmatch", "--", rel)
