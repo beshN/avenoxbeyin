@@ -1,0 +1,23 @@
+{
+  "claude": {
+    "surum": "2.1.347 (Claude Code)",
+    "argv": ["claude", "auth", "status"],
+    "kod": 0,
+    "cikti": "{\n  \"loggedIn\": true,\n  \"authMethod\": \"oauth_token\",\n  \"apiProvider\": \"firstParty\",\n  \"analyticsDisabled\": false,\n  \"projectsDirectory\": \"/ev/.claude/projects\",\n  \"configDirectory\": \"/ev/.claude\",\n  \"loginExpiresAt\": null,\n  \"consoleProfileSignInOffered\": true\n}",
+    "beklenen_giris": true
+  },
+  "codex": {
+    "surum": "codex-cli 0.177.4",
+    "argv": ["codex", "login", "status"],
+    "kod": 0,
+    "cikti": "Logged in using ChatGPT",
+    "beklenen_giris": true
+  },
+  "agy": {
+    "surum": "1.5.31",
+    "argv": ["agy", "login", "--status"],
+    "kod": 0,
+    "cikti": "Signed in as <gizli> (Google OAuth).",
+    "beklenen_giris": true
+  }
+}

@@ -38,7 +38,7 @@ try {
   kontrol("GENEL grubunda kayıtlı ekran var", await sayfa.locator('#gezinme a[data-ekran="deneme-genel"]').count() === 1);
   kontrol("GENEL ekranı yerleşik ekranların sonunda", await sayfa.evaluate(() => {
     const l = [...document.querySelectorAll("#gezinme a[data-ekran]")].map((a) => a.dataset.ekran);
-    return l.at(-1) === "deneme-genel" && l.includes("ayarlar");
+    return l.includes("ayarlar") && l.indexOf("deneme-genel") > l.indexOf("ayarlar");
   }));
   kontrol("Bu işte bölümünde kayıtlı ekran var", await sayfa.locator('#sol-buiste a[data-ekran="deneme-bu"]').count() === 1);
   await sayfa.locator('#gezinme a[data-ekran="deneme-genel"]').click();

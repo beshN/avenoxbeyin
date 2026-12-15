@@ -11,6 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 mod servis;
+mod terminal;
 
 static KULLANICI_PATH: OnceLock<String> = OnceLock::new();
 static KAYNAK: OnceLock<PathBuf> = OnceLock::new();
@@ -394,7 +395,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![ortam, isci, cli_kur, klasor_ac, servis::servis_gonder])
+        .invoke_handler(tauri::generate_handler![ortam, isci, cli_kur, klasor_ac, servis::servis_gonder, terminal::terminalde_ac])
         .run(tauri::generate_context!())
         .expect("İşçi başlatılamadı");
 }
