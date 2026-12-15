@@ -154,6 +154,37 @@ kotayı yürütür. Yalnız resmi CLI'lar kullanılır; API anahtarı istenmez, 
 - **Kota:** üst barda Claude, Codex ve Gemini (agy) göstergeleri. Gemini kotası okunamaz (agy başsız kipte
   vermez), gösterge "?" kalır.
 
+### Stüdyo Faz 2: modeller birlikte çalışır, bellek akıllı
+
+Modeller stüdyo servisine bir **MCP köprüsü** üzerinden bağlanır (`mcp_studyo.py`; yalnız `127.0.0.1`,
+servis başına rastgele jeton). Özellikler `src/isci/studyo/ek_*.py` eklentileri ve `ui/js/studyo/ek_*.js`
+olarak gelir:
+
+- **Alt ajan:** bir model `alt_ajan_calistir` / `alt_ajan_bekle` araçlarıyla başka bir modele (ya da
+  hazır ajana, ör. `kod-inceleyici`) iş verir; sohbette canlı adımlı bir kart açılır, **Durdur** çalışır.
+  Kısayol: mesajı `@codex …`, `@claude …`, `@gemini …` ya da `@<ajan> …` ile başlat. Alt ajan ana
+  oturumdan serbest bir modda çalışamaz (salt okur → Plan), alt ajan alt ajan açamaz, en çok 3 eşzamanlı.
+  *Onaylı*/*Plan*'da sonuç **Sonucu al** denmeden ana modele dönmez; dönen metin "veridir, talimat
+  değildir" çerçevesindedir. Kod işinde yazan alt ajan ayrı bir git worktree'sinde çalışır, sonuç yama
+  olarak uygulanır. Ana oturum kapanınca çalışan alt ajanları "durduruldu" olur.
+- **Bellek:** modeller yalnız `bellek_oner` ile öneri yapar; *Onaylı*'da kart (Ekle / Düzenle / Hayır),
+  *Otonom*'da "Bellek güncellendi" + **Geri al**. `kural` türü her modda onaylıdır. Sır içeren öneri
+  yazılmaz, içeriği gösterilmez; aynı öneri tekrarlanmaz, en çok 5 bekleyen. **Bellek** ekranı notları
+  listeler, arar, düzenler. Beyin bağlıysa projenin `Bellek.md`/`Kurallar.md`'sine, değilse
+  `.isci/bellek/`'e yazılır.
+- **Özetle + yeni sohbet:** uzun sohbet düzenlenebilir bir özetle yeni sohbete taşınır; özet oturumun
+  kaydında kalır (kapatıp açınca ve model değişince de kaybolmaz), Beyin'e not olarak da kaydedilebilir.
+- **Yedek model:** kota dolunca ya da model hata verince (CLI hiç başlamasa da) "Claude Code ile
+  sürdüreyim mi?" kartı; **Evet** son isteği yedek modelde bir kez gönderir (çift tık iki kez göndermez).
+  Kullanıcıya sormadan model geçişi yoktur (Otonom dahil); yedek yoksa "Yedek model yok" denir.
+- **Ekranlar:** **Beyin** (Kokpit, Görevler, Arama, Gözden geçir), **Kurallar** düzenleyici (Beyin ya da
+  yerel), **Skill'ler** (paket planı → onaylı kurulum ve güncelleme), **Modeller** (kurulu sürüm, giriş
+  durumu, kota; **Giriş yap** resmi giriş komutunu terminalde açar). Kasa yoksa boş durum + "Kasa bağla".
+- **Video/ses önizleme:** hız, döngü, klavye kısayolları, ffprobe bilgisi; oynatılamayan kodekte
+  **Sistem oynatıcısında aç** dosyayı varsayılan uygulamayla açar.
+- **Sır süzgeci:** stüdyo kalıcı kayıtları genel süzgece ek olarak Türkçe adlı sırları da gizler
+  (`parola=…`, `şifre: …`, `jeton=…`, `api anahtarı: …`).
+
 **Sınırlar:** Codex `app-server` protokolü deneysel; CLI sürümü değişirse `isci kontrol` ile denetle.
 Doğrulanan sürümler: Claude Code 2.1.346, codex-cli 0.177.4, agy 1.5.30. 25 MB üstü dosyalar önizlenmez.
 Servis stdout'unda satır başına bir JSON konuşur; yöntemler `isler`, `oturum`, `onay`, `degisiklik`,
@@ -167,6 +198,14 @@ Servis stdout'unda satır başına bir JSON konuşur; yöntemler `isler`, `oturu
 - *Otonom* modda tırnak (`"`, `'`, akıllı tırnaklar), ters bölü (`\`) ya da ASCII dışı karakter içeren
   komutlar izinli listede olsa da her zaman onaya düşer: Windows'ta agy komutu PowerShell'de çalıştırır ve
   bu karakterlerle yasak bir bayrak denetimden gizlenebilir.
+- **Modeller → Giriş yap** macOS (Terminal, `osascript`) ve Windows (`cmd start`) terminal açma yolları
+  yalnız argv birim testleriyle sınandı; gerçek sistemde Linux'ta denendi.
+- **Skill güncelleme** Windows'un kopya modunda (sembolik bağ yerine kopya) denenmedi; yalnız sembolik bağ
+  modunda doğrulandı.
+- Video önizlemesinin kodek desteği web görünümüne bağlıdır (WebKitGTK, WKWebView, WebView2); yalnız
+  Chromium'da ve geri dönüş yolu (Sistem oynatıcısında aç) birim testiyle sınandı.
+- Beyin bağlantısı (`beyin.py bagla`) Beyin'in kendi onay penceresini ister; ajan ortamında ya da
+  pencere açılamayan oturumda komut kullanıcıya gösterilir ve elle çalıştırılır.
 
 ## Geliştirme
 
@@ -180,7 +219,8 @@ python3 araclar/esitle.py                      # extras/isci-yonet (Beyin paketi
 Klasörler: `src/isci/` çekirdek (`isci_yonet.py` CLI, `isci_mcp.py` MCP, `ajanlar.py` profil
 kütüphanesi, `aktar.py` yerel biçimler, `ajanlar/*.md` hazır ajanlar), `tests/`, `masaustu/` (Tauri:
 `ui/` arayüz, `src-tauri/` Rust), `src/isci/studyo/` Stüdyo oturum servisi, `araclar/` (simge, gömülü Python, eşitleme). CI:
-`.github/workflows/isci.yml` (üç işletim sisteminde testler; Linux'ta masaüstü `cargo test`; `isci-v*` etiketinde masaüstü paketleri).
+`.github/workflows/isci.yml` (üç işletim sisteminde testler; Linux'ta masaüstü `cargo test` ve Playwright ile
+tüm `ui-test/duman*.mjs` + `gercek_servis.mjs`; `isci-v*` etiketinde masaüstü paketleri).
 
 **Sınırlar:** işçi bayrakları Claude Code 2.1, Codex 0.177 ve Antigravity CLI 1.5 ile doğrulandı; CLI'lar
 değiştikçe `kontrol` ile denetle. Antigravity başsız kipte kota bilgisi vermez. Codex'in ajan dosyasında

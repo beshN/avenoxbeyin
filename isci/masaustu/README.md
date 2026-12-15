@@ -50,18 +50,20 @@ akışı çıktılarına yüklenir.
 # Rust köprüsü (servis süreci yönetimi)
 cd isci/masaustu/src-tauri && cargo test
 
-# Arayüz duman testleri (yerel; CI'da çalışmaz). Playwright (chromium) gerekir; mock servise karşı:
+# Arayüz duman testleri (CI'da Linux'ta da çalışır). Playwright (chromium) gerekir; mock servise karşı:
 cd isci/masaustu
-node ui-test/duman.mjs           # kabuk, sol menü, kota, ayarlar
-node ui-test/duman_sohbet.mjs    # sohbet, onay kartı, kuyruk, markdown güvenliği
-node ui-test/duman_panel.mjs     # sağ panel, iş sihirbazı, değişiklikler, geri al
+for f in ui-test/duman*.mjs; do node "$f" || break; done
+#   duman.mjs (kabuk, sol menü, kota, ayarlar), duman_sohbet.mjs (sohbet, onay kartı, kuyruk, markdown),
+#   duman_panel.mjs (sağ panel, iş sihirbazı, değişiklikler, geri al), duman_altyapi.mjs (ek kayıt defteri),
+#   duman_altajan / _bellek / _ozet / _yedek / _beyin / _skiller / _modeller / _video (Faz 2 ekleri)
 
 # Arayüz ↔ GERÇEK servis: servis.py alt süreci + PATH'te sahte codex app-server (git ve python3 gerekir)
 node ui-test/gercek_servis.mjs
 ```
 
 Python servisi: `cd isci && PYTHONPATH=src python3 -m unittest discover -s tests -p "test_studyo_*" -t .`.
-Ekran görüntüleri `ui-test/cikti/` altına düşer.
+Ekran görüntüleri `ui-test/cikti/` altına düşer. Faz 2 eklerinin sahte servis uzantıları (`ui/mock_*.js`)
+yalnız `window.sahteServis.ekle` varsa kurulur; `gercek_servis.mjs` sahte servisi taşıyıcıyla değiştirir.
 
 ## İmza (isteğe bağlı)
 
@@ -78,6 +80,8 @@ Windows imzası için `bundle.windows.certificateThumbprint` ya da `signCommand`
 
 ## Güvenlik
 
-İçerik Güvenlik Politikası `default-src 'self'`: arayüz dış kaynak yüklemez. Arayüz Tauri komutlarından yalnız `isci`, `ortam`, `cli_kur`, `klasor_ac` ile Stüdyo servisi köprüsünü
+İçerik Güvenlik Politikası `default-src 'self'`: arayüz dış kaynak yüklemez. Arayüz Tauri komutlarından yalnız `isci`, `ortam`, `cli_kur`, `klasor_ac`, `dosya_ac` (yalnız var olan
+mutlak yollu dosyayı varsayılan uygulamasıyla açar; kabuk yok), `terminalde_ac` (yalnız sabit tablodaki resmi
+giriş komutları) ile Stüdyo servisi köprüsünü
 (`servis_gonder` ve `servis-olay` olayı; satır başına bir JSON) çağırır ve klasör seçiciyi kullanır (`dialog:allow-open`).
 İşçi raporları ve farklar her zaman metin olarak (textContent) gösterilir; HTML olarak yorumlanmaz.
